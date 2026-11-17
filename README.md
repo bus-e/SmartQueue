@@ -54,3 +54,13 @@ pytest                      # тесты хранения в PostgreSQL — с T
 
 Бот — так же в папке `bot`. Тесты запускаются в GitHub Actions на каждый коммит и запрос на слияние;
 изменения попадают в `main` только после ревью.
+
+Клиент (Flutter):
+
+```
+cd client
+flutter create . --platforms=web,android
+flutter pub get
+flutter test
+flutter run -d chrome --dart-define=API_URL=http://localhost:8080
+```
