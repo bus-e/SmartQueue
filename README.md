@@ -64,3 +64,5 @@ flutter pub get
 flutter test
 flutter run -d chrome --dart-define=API_URL=http://localhost:8080
 ```
+
+Тест-кейсы — [docs/test-cases.md](docs/test-cases.md), протоколы тестирования — [docs/test-reports](docs/test-reports).
