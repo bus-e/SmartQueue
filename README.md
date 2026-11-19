@@ -49,11 +49,12 @@ API: http://localhost:8080/docs
 ```
 cd server
 pip install -r requirements-dev.txt
+ruff check . && mypy app
 pytest                      # тесты хранения в PostgreSQL — с TEST_DATABASE_URL
 ```
 
-Бот — так же в папке `bot`. Тесты запускаются в GitHub Actions на каждый коммит и запрос на слияние;
-изменения попадают в `main` только после ревью.
+Бот — так же в папке `bot` (`mypy smartqueue_bot`). Анализаторы и тесты запускаются в GitHub Actions
+на каждый коммит и запрос на слияние; изменения попадают в `main` только после ревью.
 
 Клиент (Flutter):
 
