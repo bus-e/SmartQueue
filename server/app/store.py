@@ -1,8 +1,8 @@
-"""Хранилище очередей и пользователей.
+"""Хранилище очередей, пользователей и журнала уведомлений.
 
-Спринт 2: данные в памяти процесса — этого достаточно, чтобы сайт и бот работали с одной очередью.
+MemoryStore держит состояние в памяти процесса — так работают тесты и запуск без базы.
+PgStore (app/pg.py) наследует его и в той же операции записывает каждое изменение в PostgreSQL.
 Все изменения идут под одной блокировкой, поэтому одновременные запросы не ломают порядок (риск Р3).
-Перенос в PostgreSQL по схеме из миграции 0001 — спринт 3, интерфейс хранилища при этом не меняется.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 
 from app.domain.model import (
     DomainError,
@@ -40,14 +41,30 @@ class User:
     telegram_id: int | None = None
 
 
-@dataclass(frozen=True)
-class Outgoing:
-    """Уведомление для отправки: кому, по какой очереди, что случилось."""
+class Channel(str, Enum):
+    TELEGRAM = "telegram"
+    PUSH = "push"
+    SITE = "site"
 
+
+MAX_ATTEMPTS = 3  # после трёх неудачных попыток уведомление помечается «failed»
+
+
+@dataclass
+class Notification:
+    """Запись журнала уведомлений: кому, по какой очереди, что случилось и отправлено ли.
+    Одно уведомление каждого вида на запись — повтор не создаётся (тест Т8)."""
+
+    id: int
     user_id: str | None
     code: str
     entry_id: int
     notice: Notice
+    channel: Channel
+    created_at: datetime
+    status: str = "pending"
+    attempts: int = 0
+    sent_at: datetime | None = None
 
 
 def _hash(token: str) -> str:
@@ -64,7 +81,9 @@ class MemoryStore:
         self._queues: dict[str, Queue] = {}
         self._gid: dict[tuple[str, int], int] = {}  # (код, номер записи в очереди) -> id записи в API
         self._local: dict[int, tuple[str, int]] = {}
-        self.outbox: list[Outgoing] = []
+        self.journal: dict[int, Notification] = {}
+        self.has_push: set[str] = set()  # у кого на сайте включены push-уведомления
+        self.subscriptions: dict[str, list[str]] = {}  # подписки браузеров (Web Push) по пользователям
         self.version: dict[str, int] = {}  # счётчик изменений очереди — для рассылки по WebSocket
 
     @contextmanager
@@ -72,6 +91,16 @@ class MemoryStore:
         """Одна операция — одна «транзакция»: блокировка на время чтения и изменения."""
         with self._lock:
             yield self
+
+    @contextmanager
+    def read(self) -> Iterator[MemoryStore]:
+        """Только чтение: блокировка без транзакции базы (опрос WebSocket)."""
+        with self._lock:
+            yield self
+
+    @property
+    def outbox(self) -> list[Notification]:
+        return list(self.journal.values())
 
     # ---------------------------------------------------------------- пользователи
     def new_guest(self, name: str) -> tuple[User, str]:
@@ -155,4 +184,52 @@ class MemoryStore:
             self.entry_id(q, e)
         for n in q.drain_notices():
             e = q.get(n.entry_id)
-            self.outbox.append(Outgoing(e.participant, q.code.value, self.entry_id(q, e), n))
+            self._record(q, e, n)
+
+    # ---------------------------------------------------------------- журнал уведомлений
+    def channel_for(self, user: User | None) -> Channel:
+        """Куда слать: Telegram — если человек из бота; push — если включил их на сайте; иначе — на сайт."""
+        if user and user.telegram_id is not None:
+            return Channel.TELEGRAM
+        if user and user.id in self.has_push:
+            return Channel.PUSH
+        return Channel.SITE
+
+    def _record(self, q: Queue, e: Entry, n: Notice) -> Notification | None:
+        if e.participant is None:
+            return None  # ручная запись — человек без смартфона, его зовёт оператор
+        user = self.user(e.participant)
+        item = Notification(
+            len(self.journal) + 1,
+            e.participant,
+            q.code.value,
+            self.entry_id(q, e),
+            n,
+            self.channel_for(user),
+            self.clock(),
+        )
+        self.journal[item.id] = item
+        return item
+
+    def add_push(self, user: User, subscription: str) -> None:
+        """Сайт включил push-уведомления: подписка браузера сохраняется, канал пользователя — push."""
+        self.has_push.add(user.id)
+        self.subscriptions.setdefault(user.id, []).append(subscription)
+
+    def pending(self, channel: Channel, user_id: str | None = None) -> list[Notification]:
+        return [
+            n
+            for n in self.journal.values()
+            if n.channel is channel and n.status == "pending" and (user_id is None or n.user_id == user_id)
+        ]
+
+    def mark(self, notification_id: int, sent: bool) -> Notification:
+        n = self.journal.get(notification_id)
+        if n is None:
+            raise NotFound("Уведомление не найдено")
+        if sent:
+            n.status, n.sent_at = "sent", self.clock()
+        else:
+            n.attempts += 1
+            n.status = "failed" if n.attempts >= MAX_ATTEMPTS else "pending"
+        return n

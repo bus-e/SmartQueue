@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import Unauthorized, router
 from app.domain.model import Conflict, DomainError, Forbidden, QueueClosed, QueueCode
+from app.qr import router as qr_router
 from app.store import MemoryStore, NotFound
 
 # Ошибка правила -> HTTP-код. Остальные нарушения правил — 400.
@@ -24,10 +25,11 @@ def error(status: int, code: str, message: str) -> JSONResponse:
 
 def create_app(store: MemoryStore | None = None) -> FastAPI:
     app = FastAPI(
-        title="SmartQueue API", version="0.2.0", docs_url="/docs", openapi_url="/api/v1/openapi.json"
+        title="SmartQueue API", version="0.3.0", docs_url="/docs", openapi_url="/api/v1/openapi.json"
     )
     app.state.store = store or MemoryStore()
     app.include_router(router)
+    app.include_router(qr_router)
 
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
