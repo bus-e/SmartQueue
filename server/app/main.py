@@ -23,11 +23,21 @@ def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
+def default_store() -> MemoryStore:
+    """С DATABASE_URL — PostgreSQL, без неё (тесты, локальный запуск) — память процесса."""
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return MemoryStore()
+    from app.pg import PgStore
+
+    return PgStore(url)
+
+
 def create_app(store: MemoryStore | None = None) -> FastAPI:
     app = FastAPI(
         title="SmartQueue API", version="0.3.0", docs_url="/docs", openapi_url="/api/v1/openapi.json"
     )
-    app.state.store = store or MemoryStore()
+    app.state.store = store or default_store()
     app.include_router(router)
     app.include_router(qr_router)
 
