@@ -48,6 +48,14 @@ void main() {
       expect(jsonDecode(log.single.body), {'status': 'closed'});
     });
 
+    test('подписка на push уходит на сервер', () async {
+      final log = <http.Request>[];
+      await fake({
+        'POST /me/push': {'channel': 'push'}
+      }, log, token: 't')
+          .addPush('{"endpoint":"x"}');
+      expect(jsonDecode(log.single.body), {'subscription': '{"endpoint":"x"}'});
+    });
 
     test('ссылка из QR ведёт на страницу очереди', () {
       final api = ApiClient(baseUrl: 'https://sq.example');

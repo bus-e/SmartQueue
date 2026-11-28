@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api.dart';
+import '../push/push.dart';
 import '../queue_code.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -27,6 +28,8 @@ class _PositionScreenState extends State<PositionScreen> {
   Map<String, dynamic>? _queue;
   Map<String, dynamic>? _me;
   String? _role; // creator, owner, operator или null
+  String? _pushKey; // ключ сервера для push; null — push не настроен
+  bool _pushOn = false;
   List<Map<String, dynamic>> _entries = const [];
   String? _error;
   Timer? _timer;
@@ -39,6 +42,11 @@ class _PositionScreenState extends State<PositionScreen> {
     _load();
     _listen();
     _timer = Timer.periodic(widget.refresh, (_) => _load());
+    if (pushSupported) {
+      widget.api.pushKey().then((k) {
+        if (mounted) setState(() => _pushKey = k);
+      }).catchError((_) {});
+    }
   }
 
   void _listen() {
@@ -86,6 +94,25 @@ class _PositionScreenState extends State<PositionScreen> {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Нет связи с сервером — пробуем ещё раз');
+    }
+  }
+
+  Future<void> _enablePush() async {
+    final key = _pushKey;
+    if (key == null) return;
+    final sub = await subscribePush(key);
+    if (sub == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Уведомления не разрешены в браузере')));
+      }
+      return;
+    }
+    try {
+      await widget.api.addPush(sub);
+      if (mounted) setState(() => _pushOn = true);
+    } on ApiError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -196,6 +223,14 @@ class _PositionScreenState extends State<PositionScreen> {
                   style: FilledButton.styleFrom(backgroundColor: p.next, foregroundColor: Colors.white),
                   onPressed: () => _act(me!['first_id'] as int, 'removed'),
                   child: const Text('Забрать управление'),
+                ),
+              ],
+              if (open && me != null && _pushKey != null && !_pushOn) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: const Text('Уведомлять, даже если вкладка закрыта'),
+                  onPressed: _enablePush,
                 ),
               ],
               const SizedBox(height: 8),

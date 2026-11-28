@@ -116,6 +116,15 @@ class ApiClient {
     return body.map(_map).toList();
   }
 
+  /// Открытый ключ для push в браузере; null — push на сервере не настроен.
+  Future<String?> pushKey() async =>
+      (_read(await _http.get(_uri('/push/key'), headers: _headers)) as Map)['key'] as String?;
+
+  /// Сохранить подписку браузера на push: дальше уведомления приходят даже при закрытой вкладке.
+  Future<void> addPush(String subscription) async {
+    _read(await _http.post(_uri('/me/push'), headers: _headers, body: jsonEncode({'subscription': subscription})));
+  }
+
   /// Картинка QR-кода очереди (png).
   Uri qrImage(String code) => _uri('/queues/$code/qr.png');
 
