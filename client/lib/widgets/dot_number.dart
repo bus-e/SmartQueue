@@ -58,7 +58,8 @@ class _DotsPainter extends CustomPainter {
     for (var y = 0; y < 9; y++) {
       for (var x = 0; x < cols; x++) {
         final isOn = lit.contains(y * cols + x);
-        canvas.drawCircle(Offset(x * cell + cell / 2, y * cell + cell / 2), cell * (isOn ? 0.42 : 0.17), isOn ? on : dim);
+        canvas.drawCircle(
+            Offset(x * cell + cell / 2, y * cell + cell / 2), cell * (isOn ? 0.42 : 0.17), isOn ? on : dim);
       }
     }
   }

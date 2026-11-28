@@ -90,11 +90,37 @@ class ApiClient {
     return body.map(_map).toList();
   }
 
-  /// served — «Следующий»; left — выйти; removed — забрать управление у первого через 10 минут.
+  /// served — «Следующий»; left — выйти; removed — убрать не пришедшего или забрать управление через 10 минут.
   Future<Map<String, dynamic>> setStatus(int entryId, String status) async {
     final r = await _http.patch(_uri('/entries/$entryId'), headers: _headers, body: jsonEncode({'status': status}));
     return _map(_read(r));
   }
+
+  /// Мои очереди: где я стою, управляю или которые создал.
+  Future<List<Map<String, dynamic>>> myQueues() async {
+    if (guestToken == null) return [];
+    final body = _read(await _http.get(_uri('/me/queues'), headers: _headers)) as List;
+    return body.map(_map).toList();
+  }
+
+  /// Завершить очередь — создатель обычной или владелец бизнес-очереди.
+  Future<Map<String, dynamic>> closeQueue(String code) async {
+    final r = await _http.patch(_uri('/queues/$code'), headers: _headers, body: jsonEncode({'status': 'closed'}));
+    return _map(_read(r));
+  }
+
+  /// Уведомления для сайта: сервер отдаёт каждое один раз.
+  Future<List<Map<String, dynamic>>> notifications() async {
+    if (guestToken == null) return [];
+    final body = _read(await _http.get(_uri('/me/notifications'), headers: _headers)) as List;
+    return body.map(_map).toList();
+  }
+
+  /// Картинка QR-кода очереди (png).
+  Uri qrImage(String code) => _uri('/queues/$code/qr.png');
+
+  /// Ссылка из QR: страница очереди с выбором — бот или сайт.
+  String joinLink(String code) => '$baseUrl/q/$code';
 
   /// Адрес WebSocket очереди: сервер сообщает, что очередь изменилась.
   Uri events(String code) => Uri.parse('${baseUrl.replaceFirst('http', 'ws')}/api/v1/ws/queues/$code');

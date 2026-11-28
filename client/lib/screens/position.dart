@@ -26,6 +26,7 @@ class PositionScreen extends StatefulWidget {
 class _PositionScreenState extends State<PositionScreen> {
   Map<String, dynamic>? _queue;
   Map<String, dynamic>? _me;
+  String? _role; // creator, owner, operator или null
   List<Map<String, dynamic>> _entries = const [];
   String? _error;
   Timer? _timer;
@@ -62,18 +63,50 @@ class _PositionScreenState extends State<PositionScreen> {
       widget.api.guestToken ??= await Session.load();
       final q = await widget.api.queue(widget.code);
       final me = await widget.api.me(widget.code);
-      final list = me == null ? <Map<String, dynamic>>[] : await widget.api.entries(widget.code);
+      final mine = await widget.api.myQueues();
+      final role = mine.where((x) => x['code'] == q['code']).map((x) => x['role'] as String?).firstOrNull;
+      final staff = role == 'owner' || role == 'operator';
+      final list = me == null && !staff ? <Map<String, dynamic>>[] : await widget.api.entries(widget.code);
+      final notes = await widget.api.notifications();
       if (!mounted) return;
       setState(() {
         _queue = q;
         _me = me;
+        _role = role;
         _entries = list;
         _error = null;
       });
+      for (final n in notes) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${n['title']}: ${n['text']}'),
+          duration: const Duration(seconds: 8),
+        ));
+      }
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Нет связи с сервером — пробуем ещё раз');
+    }
+  }
+
+  Future<void> _close() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Завершить очередь?'),
+        content: const Text('Все, кто стоит, получат уведомление, встать в очередь будет нельзя.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Завершить')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.closeQueue(widget.code);
+      await _load();
+    } on ApiError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -98,6 +131,11 @@ class _PositionScreenState extends State<PositionScreen> {
     final canNext = me?['can_next'] == true;
     final takeAt = me?['take_over_at'] as String?;
     final canTake = takeAt != null && DateTime.parse(takeAt).isBefore(DateTime.now().toUtc());
+    final open = _queue?['status'] == 'open';
+    // убрать не пришедшего может управляющий: первый в обычной очереди, владелец или оператор в бизнес-очереди
+    final manager = open && (canNext || _role == 'owner' || _role == 'operator');
+    final canClose = open && (_role == 'creator' || _role == 'owner');
+    final eta = me?['eta_minutes'] as int?;
 
     // цвет экрана = состояние
     final (bg, accent, title) = switch ((pos, canNext, _queue?['status'])) {
@@ -129,6 +167,9 @@ class _PositionScreenState extends State<PositionScreen> {
               if (me != null && pos != null && pos > 1)
                 Text('Перед тобой — ${me['ahead']}. Сейчас у двери: ${_queue?['now_serving'] ?? '—'}',
                     textAlign: TextAlign.center, style: TextStyle(color: p.soft)),
+              if (eta != null && eta > 0)
+                Text('Примерно $eta мин.',
+                    key: const Key('eta'), textAlign: TextAlign.center, style: TextStyle(color: p.soft)),
               if (canNext)
                 Text('Зайди. Когда выйдешь — нажми «Следующий», и очередь сдвинется у всех.',
                     textAlign: TextAlign.center, style: TextStyle(color: p.soft)),
@@ -138,7 +179,8 @@ class _PositionScreenState extends State<PositionScreen> {
                   child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent)),
                 ),
               const SizedBox(height: 18),
-              for (final e in _entries) _Person(e, p),
+              for (final e in _entries)
+                _Person(e, p, onRemove: manager && e['is_me'] != true ? () => _act(e['id'] as int, 'removed') : null),
               const SizedBox(height: 18),
               if (canNext)
                 FilledButton(
@@ -157,8 +199,14 @@ class _PositionScreenState extends State<PositionScreen> {
                 ),
               ],
               const SizedBox(height: 8),
-              if (me != null)
+              if (me != null && open)
                 TextButton(onPressed: () => _act(me['id'] as int, 'left'), child: const Text('Выйти из очереди')),
+              if (canClose)
+                TextButton(
+                  onPressed: _close,
+                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                  child: const Text('Завершить очередь'),
+                ),
             ],
           ),
         ),
@@ -168,10 +216,11 @@ class _PositionScreenState extends State<PositionScreen> {
 }
 
 class _Person extends StatelessWidget {
-  const _Person(this.e, this.p);
+  const _Person(this.e, this.p, {this.onRemove});
 
   final Map<String, dynamic> e;
   final Palette p;
+  final VoidCallback? onRemove; // «Убрать» — не пришёл
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +240,12 @@ class _Person extends StatelessWidget {
         Text(name, style: TextStyle(fontWeight: FontWeight.w700, color: mine ? p.page : p.ink)),
         const Spacer(),
         if (e['status'] == 'called') Text('вызван', style: TextStyle(color: p.next, fontWeight: FontWeight.w700)),
+        if (onRemove != null)
+          IconButton(
+            tooltip: 'Убрать — не пришёл',
+            icon: Icon(Icons.person_remove_outlined, color: p.soft),
+            onPressed: onRemove,
+          ),
       ]),
     );
   }

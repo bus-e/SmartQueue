@@ -28,7 +28,9 @@ void main() {
     );
     expect(
       () => api.join('K7M2QX', 'Мария'),
-      throwsA(isA<ApiError>().having((e) => e.status, 'status', 410).having((e) => e.message, 'message', 'Очередь завершена')),
+      throwsA(isA<ApiError>()
+          .having((e) => e.status, 'status', 410)
+          .having((e) => e.message, 'message', 'Очередь завершена')),
     );
   });
 
@@ -50,7 +52,12 @@ void main() {
       client: MockClient((request) async {
         calls.add('${request.method} ${request.url.path} ${request.headers['X-Guest-Token'] ?? '-'}');
         if (request.url.path.endsWith('/auth/guest')) {
-          return http.Response.bytes(utf8.encode(jsonEncode({'token': 't1', 'user': {'id': 'u1', 'name': 'Мария'}})), 201);
+          return http.Response.bytes(
+              utf8.encode(jsonEncode({
+                'token': 't1',
+                'user': {'id': 'u1', 'name': 'Мария'}
+              })),
+              201);
         }
         return http.Response(jsonEncode({'id': 3, 'position': 2}), 201);
       }),
@@ -63,7 +70,10 @@ void main() {
     final api = ApiClient(
       baseUrl: 'http://test',
       client: MockClient((request) async => http.Response.bytes(
-          utf8.encode(jsonEncode({'error': {'code': 'NotFound', 'message': 'Вы не стоите в этой очереди'}})), 404)),
+          utf8.encode(jsonEncode({
+            'error': {'code': 'NotFound', 'message': 'Вы не стоите в этой очереди'}
+          })),
+          404)),
     )..guestToken = 't';
     expect(await api.me('K7M2QX'), isNull);
   });
@@ -82,7 +92,8 @@ void main() {
   });
 
   test('адрес WebSocket строится из адреса сервера', () {
-    expect(ApiClient(baseUrl: 'https://sq.example').events('K7M2QX').toString(), 'wss://sq.example/api/v1/ws/queues/K7M2QX');
+    expect(ApiClient(baseUrl: 'https://sq.example').events('K7M2QX').toString(),
+        'wss://sq.example/api/v1/ws/queues/K7M2QX');
     expect(ApiClient(baseUrl: 'http://localhost:8080').events('K7M2QX').scheme, 'ws');
   });
 }

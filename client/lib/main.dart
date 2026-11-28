@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'queue_code.dart';
+import 'screens/create.dart';
 import 'screens/home.dart';
 import 'screens/join.dart';
 import 'screens/position.dart';
@@ -29,9 +30,8 @@ class SmartQueueApp extends StatelessWidget {
       themeMode: isDarkNow() ? ThemeMode.dark : ThemeMode.light,
       // Маршруты повторяют карту экранов.
       routes: {
-        '/': (_) => const HomeScreen(),
-        '/create': (_) => const StubScreen(title: 'Создание очереди', sprint: 'спринт 3'),
-        '/manage': (_) => const StubScreen(title: 'Управление', sprint: 'спринт 3'),
+        '/': (_) => HomeScreen(api: api),
+        '/create': (_) => CreateScreen(api: api),
         '/operator': (_) => const StubScreen(title: 'Пульт оператора', sprint: 'спринт 4'),
         '/account': (_) => const StubScreen(title: 'Аккаунт', sprint: 'после обязательного'),
       },

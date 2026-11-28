@@ -22,6 +22,24 @@ class _JoinScreenState extends State<JoinScreen> {
   String? _error;
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _alreadyIn();
+  }
+
+  /// Уже стою в этой очереди (ссылка из QR открыта повторно) — сразу на экран места.
+  Future<void> _alreadyIn() async {
+    try {
+      widget.api.guestToken ??= await Session.load();
+      if (widget.api.guestToken == null) return;
+      final me = await widget.api.me(widget.code);
+      if (me != null && mounted) Navigator.pushReplacementNamed(context, '/position', arguments: widget.code);
+    } catch (_) {
+      // нет связи или токен устарел — остаёмся на экране входа
+    }
+  }
+
   Future<void> _join() async {
     if (_name.text.trim().isEmpty && widget.api.guestToken == null) {
       setState(() => _error = 'Как тебя показать в очереди?');

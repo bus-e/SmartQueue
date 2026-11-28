@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../queue_code.dart';
+import '../session.dart';
+import '../theme.dart';
 
-/// Главная: ввести код, создать очередь.
+/// Главная: ввести код, создать очередь, мои очереди.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.api});
+
+  final ApiClient? api;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -13,6 +18,26 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _code = TextEditingController();
   String? _error;
+  List<Map<String, dynamic>> _mine = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMine();
+  }
+
+  /// Очереди, где я стою или которыми управляю, — по токену из этого браузера.
+  Future<void> _loadMine() async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      api.guestToken ??= await Session.load();
+      final mine = await api.myQueues();
+      if (mounted) setState(() => _mine = mine);
+    } catch (_) {
+      // нет связи — список просто не показываем
+    }
+  }
 
   void _open() {
     if (!QueueCode.isValid(_code.text)) {
@@ -60,10 +85,46 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   child: const Text('Создать очередь'),
                 ),
+                if (_mine.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const Text('Мои очереди', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  const SizedBox(height: 8),
+                  for (final q in _mine) _MyQueue(q),
+                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MyQueue extends StatelessWidget {
+  const _MyQueue(this.q);
+
+  final Map<String, dynamic> q;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final me = q['me'] as Map<String, dynamic>?;
+    final role = q['role'] as String?;
+    final closed = q['status'] == 'closed';
+    final sub = closed
+        ? 'завершена'
+        : me != null && me['position'] != null
+            ? 'ты ${me['position']}-й'
+            : role == 'owner' || role == 'operator'
+                ? 'ты оператор · ждут ${q['waiting']}'
+                : 'ждут ${q['waiting']}';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: ListTile(
+        title: Text(q['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('${QueueCode.pretty(q['code'] as String)} · $sub', style: TextStyle(color: p.soft)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.pushNamed(context, '/position', arguments: q['code']),
       ),
     );
   }
