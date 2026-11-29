@@ -216,6 +216,7 @@ def build(token: str, api_url: str, bot_key: str) -> Application:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # адреса запросов к Telegram содержат токен бота
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     app = build(token, os.environ.get("API_URL", "http://api:8000"), os.environ["BOT_KEY"])
     app.run_polling(allowed_updates=Update.ALL_TYPES)
