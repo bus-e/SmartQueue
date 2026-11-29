@@ -1,0 +1,61 @@
+# Рабочая версия в облаке поверх docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Порядок первого запуска — deploy/README.md.
+services:
+  api:
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?задайте DOMAIN в .env}
+      BOT_USERNAME: ${BOT_USERNAME:-}
+      CORS_ORIGINS: https://${DOMAIN}
+
+  db:
+    restart: unless-stopped
+
+  bot:
+    profiles: []          # в рабочей версии бот запускается всегда
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.nginx
+      args:
+        API_URL: https://${DOMAIN}
+    restart: unless-stopped
+    ports: !override
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes: !override
+      - ./deploy/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro
+      - certs:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+
+  # продление сертификата Let's Encrypt раз в 12 часов
+  certbot:
+    image: certbot/certbot:v2.11.0
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/letsencrypt
+      - acme:/var/www/certbot
+    entrypoint: sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot -q; sleep 12h; done'
+
+  # резервная копия базы раз в сутки, 7 последних
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-smartqueue}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  certs:
+  acme:

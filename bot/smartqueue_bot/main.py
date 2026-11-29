@@ -3,11 +3,14 @@
 Вход по ссылке из QR: t.me/<бот>?start=K7M2QX → /start K7M2QX. Код можно прислать и просто текстом.
 Карточка очереди — одно сообщение: кнопки его обновляют, а не присылают новые.
 
+Уведомления: отправщик (sender.py) раз в секунду забирает с сервера неотправленные и шлёт их в чат.
+
 Переменные окружения: TELEGRAM_BOT_TOKEN, BOT_KEY (тот же, что у сервера), API_URL (по умолчанию http://api:8000).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -23,8 +26,9 @@ from telegram.ext import (
     filters,
 )
 
+from smartqueue_bot import sender
 from smartqueue_bot.client import Api, ApiError
-from smartqueue_bot.views import HELP, Keyboard, card, who
+from smartqueue_bot.views import HELP, Keyboard, card, remove_buttons, who
 
 log = logging.getLogger("smartqueue.bot")
 CODE = re.compile(r"^\s*([A-HJ-NP-Za-hj-np-z2-9]{6})\s*$")
@@ -132,12 +136,22 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             await cq.edit_message_text(
                 f"Готово. Код очереди: <code>{q['code']}</code>", parse_mode=ParseMode.HTML
             )
+            await send_qr(update, ctx, q["code"])
             await show(update, ctx, q["code"])
             return
         if action == "w":
             q = await a.queue(arg, tg_id, name)
+            q.update(next((x for x in await a.my_queues(tg_id, name) if x["code"] == q["code"]), {}))
+            entries = await a.entries(arg, tg_id, name)
+            mine = next((e for e in entries if e.get("is_me")), None)
+            manager = q.get("role") in ("owner", "operator") or bool(mine and mine.get("can_next"))
             await cq.answer()
-            await say(update, who(q, await a.entries(arg, tg_id, name)))
+            await say(update, who(q, entries), remove_buttons(manager, entries))
+            return
+        if action == "d":
+            entry = await a.set_status(int(arg), "removed", tg_id, name)
+            await cq.answer("Убран из очереди")
+            await cq.edit_message_text(f"Убран: №{entry['number']}.")
             return
         if action in ("l", "n", "t"):
             status = {"l": "left", "n": "served", "t": "removed"}[action]
@@ -162,8 +176,35 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await cq.answer(e.message, show_alert=True)
 
 
+async def send_qr(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str) -> None:
+    """QR-код новой очереди: распечатать и повесить у двери."""
+    chat = update.effective_chat
+    assert chat is not None
+    try:
+        png = await api(ctx).qr_png(code)
+    except ApiError:
+        return
+    await chat.send_photo(
+        png, caption=f"QR очереди <code>{code}</code> — повесь у двери.", parse_mode=ParseMode.HTML
+    )
+
+
+def open_button(code: str) -> InlineKeyboardMarkup | None:
+    return markup([[("Открыть очередь", f"r:{code}")]])
+
+
+async def start_sender(app: Application) -> None:
+    app.bot_data["sender"] = asyncio.create_task(sender.run(app.bot, app.bot_data["api"], open_button))
+
+
+async def stop_sender(app: Application) -> None:
+    task = app.bot_data.get("sender")
+    if task:
+        task.cancel()
+
+
 def build(token: str, api_url: str, bot_key: str) -> Application:
-    app = Application.builder().token(token).build()
+    app = Application.builder().token(token).post_init(start_sender).post_shutdown(stop_sender).build()
     app.bot_data["api"] = Api(api_url, bot_key)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("new", new))
@@ -175,6 +216,7 @@ def build(token: str, api_url: str, bot_key: str) -> Application:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # адреса запросов к Telegram содержат токен бота
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     app = build(token, os.environ.get("API_URL", "http://api:8000"), os.environ["BOT_KEY"])
     app.run_polling(allowed_updates=Update.ALL_TYPES)

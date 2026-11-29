@@ -35,8 +35,9 @@ class Api:
             "X-Telegram-Name": quote(name or ""),
         }
 
-    async def _call(self, method: str, path: str, tg_id: int, name: str, json: Any = None) -> Any:
-        r = await self._http.request(method, path, headers=self._headers(tg_id, name), json=json)
+    async def _call(self, method: str, path: str, tg_id: int | None, name: str = "", json: Any = None) -> Any:
+        headers = self._headers(tg_id, name) if tg_id is not None else {"X-Bot-Key": self._key}
+        r = await self._http.request(method, path, headers=headers, json=json)
         body = r.json() if r.content else None
         if r.status_code >= 400:
             err = (body or {}).get("error", {}) if isinstance(body, dict) else {}
@@ -78,3 +79,16 @@ class Api:
 
     async def call_next(self, code: str, tg_id: int, name: str) -> dict:
         return await self._call("POST", f"/queues/{code}/calls", tg_id, name)
+
+    # --- уведомления (служебные вызовы бота, без пользователя)
+    async def pending_notifications(self) -> list[dict]:
+        return await self._call("GET", "/notifications?channel=telegram", None)
+
+    async def mark_notification(self, notification_id: int, status: str) -> dict:
+        return await self._call("PATCH", f"/notifications/{notification_id}", None, json={"status": status})
+
+    async def qr_png(self, code: str) -> bytes:
+        r = await self._http.get(f"/queues/{code}/qr.png")
+        if r.status_code >= 400:
+            raise ApiError(r.status_code, "qr", "QR-код недоступен")
+        return r.content

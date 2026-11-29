@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import Unauthorized, router
 from app.domain.model import Conflict, DomainError, Forbidden, QueueClosed, QueueCode
+from app.qr import router as qr_router
 from app.store import MemoryStore, NotFound
 
 # Ошибка правила -> HTTP-код. Остальные нарушения правил — 400.
@@ -22,12 +23,23 @@ def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
+def default_store() -> MemoryStore:
+    """С DATABASE_URL — PostgreSQL, без неё (тесты, локальный запуск) — память процесса."""
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return MemoryStore()
+    from app.pg import PgStore
+
+    return PgStore(url)
+
+
 def create_app(store: MemoryStore | None = None) -> FastAPI:
     app = FastAPI(
-        title="SmartQueue API", version="0.2.0", docs_url="/docs", openapi_url="/api/v1/openapi.json"
+        title="SmartQueue API", version="0.3.0", docs_url="/docs", openapi_url="/api/v1/openapi.json"
     )
-    app.state.store = store or MemoryStore()
+    app.state.store = store or default_store()
     app.include_router(router)
+    app.include_router(qr_router)
 
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])

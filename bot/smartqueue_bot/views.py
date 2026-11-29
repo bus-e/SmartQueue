@@ -28,6 +28,11 @@ def _due(iso: str | None, now: datetime) -> bool:
     return bool(iso) and datetime.fromisoformat(iso) <= now  # type: ignore[arg-type]
 
 
+def wait_hint(me: dict) -> str:
+    eta = me.get("eta_minutes")
+    return f"\nПримерно {eta} мин." if eta else ""
+
+
 def card(queue: dict, me: dict | None, now: datetime | None = None) -> tuple[str, Keyboard]:
     """Карточка очереди для участника или оператора."""
     now = now or datetime.now(timezone.utc)
@@ -62,7 +67,7 @@ def card(queue: dict, me: dict | None, now: datetime | None = None) -> tuple[str
         text = f"{head}\n\n<b>Ты первый.</b> Тебя скоро вызовут."
     else:
         ahead = me["ahead"]
-        text = f"{head}\n\nТы <b>{ordinal(pos)}</b>. Перед тобой — {people(ahead)}."
+        text = f"{head}\n\nТы <b>{ordinal(pos)}</b>. Перед тобой — {people(ahead)}.{wait_hint(me)}"
         if queue.get("now_serving"):
             text += f"\nСейчас у двери: {escape(queue['now_serving'])}."
         if pos == 2:
@@ -87,6 +92,17 @@ def who(queue: dict, entries: list[dict]) -> str:
     if len(lines) == 1:
         lines.append("пока никого")
     return "\n".join(lines)
+
+
+def remove_buttons(manager: bool, entries: list[dict]) -> Keyboard:
+    """Управляющий может убрать из очереди не пришедшего — по кнопке на человека, кроме себя."""
+    if not manager:
+        return []
+    return [
+        [(f"Убрать: {e['position'] or '·'}. {e.get('name') or 'участник'}", f"d:{e['id']}")]
+        for e in entries
+        if not e.get("is_me")
+    ]
 
 
 HELP = (
