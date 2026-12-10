@@ -1,0 +1,1 @@
+Статический анализ: ruff и mypy для сервера и бота, flutter analyze для сайта в GitHub Actions
