@@ -64,7 +64,58 @@ def _minutes_since(iso: str, now: datetime) -> int:
     return 10 + max(0, int((now - datetime.fromisoformat(iso)).total_seconds() // 60))
 
 
-def card(queue: dict, me: dict | None, now: datetime | None = None, created: bool = False) -> Card:
+def _who(e: dict) -> str:
+    return f"№{e['number']} {escape(e.get('name') or 'участник')}"
+
+
+def console(queue: dict, entries: list[dict], created: bool) -> tuple[Picture, str]:
+    """Пульт бизнес-очереди: кто вызван, кто следующий и кто дальше — с именами, в том числе ручными."""
+    code = queue["code"]
+    called = [e for e in entries if e["status"] == "called"]
+    waiting = [e for e in entries if e["status"] == "waiting"]
+    now_e = called[-1] if called else None
+    nxt = waiting[0] if waiting else None
+    lines = [f"<b>{escape(queue['title'])}</b>"]
+    if created:
+        lines = [STAFF_CREATED]
+    if now_e:
+        lines.append(f"Сейчас: <b>{_who(now_e)}</b>")
+    lines.append(f"Следующий: <b>{_who(nxt)}</b>" if nxt else "Следующего нет — очередь пуста.")
+    rest = waiting[1:6]
+    if rest:
+        more = f" и ещё {people(len(waiting) - 6)}" if len(waiting) > 6 else ""
+        lines.append("Дальше: " + ", ".join(_who(e) for e in rest) + more)
+    lines.append(f"В очереди — {people(len(waiting))}.")
+    text = "\n".join(lines)
+    if created or (now_e is None and nxt is None):
+        return ("qr", code), text
+    if now_e:
+        sub = f"следующий — {nxt.get('name') or 'участник'}" if nxt else "больше никого"
+        return (
+            "num",
+            f"{now_e['number'] % 100:02d}",
+            f"Сейчас: {now_e.get('name') or 'участник'}",
+            sub,
+            "next",
+        ), text
+    assert nxt is not None
+    sub = f"в очереди {people(len(waiting))}"
+    return (
+        "num",
+        f"{nxt['number'] % 100:02d}",
+        f"Следующий: {nxt.get('name') or 'участник'}",
+        sub,
+        "wait",
+    ), text
+
+
+def card(
+    queue: dict,
+    me: dict | None,
+    now: datetime | None = None,
+    created: bool = False,
+    entries: list[dict] | None = None,
+) -> Card:
     """Карточка очереди по макету бота: картинка, подпись под ней и кнопки."""
     now = now or datetime.now(timezone.utc)
     code, raw = queue["code"], queue["title"]
@@ -76,7 +127,7 @@ def card(queue: dict, me: dict | None, now: datetime | None = None, created: boo
         return ("num", "--", "Очередь завершена", raw, "closed"), f"{head} Очередь завершена.", []
 
     if queue.get("role") in ("owner", "operator"):
-        text = STAFF_CREATED if created else f"{head} В очереди — {people(waiting)}. Пульт — в кнопках ниже."
+        board, text = console(queue, entries or [], created)
         kb: Keyboard = [
             [("Вызвать следующего", f"c:{code}")],
             [("+ Вручную", f"m:{code}"), ("Операторы", f"o:{code}")],
@@ -84,7 +135,7 @@ def card(queue: dict, me: dict | None, now: datetime | None = None, created: boo
             if queue["role"] == "owner"
             else [("Кто в очереди", f"w:{code}")],
         ]
-        return ("qr", code), text, kb
+        return board, text, kb
 
     if me is None:
         pic: Picture = (
@@ -107,14 +158,19 @@ def card(queue: dict, me: dict | None, now: datetime | None = None, created: boo
         kb = [[("Следующий", f"n:{eid}")], [("Кто в очереди", f"w:{code}"), ("Выйти", f"l:{eid}")]]
         if created:
             return ("qr", code), REGULAR_CREATED, kb
-        return (
-            ("num", "01", "Твоя очередь", "ты управляешь", "lead"),
-            "Зайди. Когда выйдешь — нажми «Следующий».",
-            kb,
+        after = (
+            f"\nСледующий — <b>{escape(queue['then'])}</b>."
+            if queue.get("then")
+            else "\nЗа тобой пока никого."
         )
+        lead: Picture = ("num", "01", "Твоя очередь", "ты управляешь", "lead")
+        return lead, "Зайди. Когда выйдешь — нажми «Следующий»." + after, kb
 
     if pos == 1:
-        return ("num", "01", "Ты первый", "скоро вызовут", "lead"), f"{head} Тебя вызовут следующим.", kb
+        text = f"{head} Тебя вызовут следующим."
+        if queue.get("now_called"):
+            text += f" Сейчас вызван №{queue['now_called']}."
+        return ("num", "01", "Ты первый", "скоро вызовут", "lead"), text, kb
 
     take = me.get("take_over_at")
     if take and _due(take, now):
@@ -124,11 +180,20 @@ def card(queue: dict, me: dict | None, now: datetime | None = None, created: boo
         return pic, "Если он уже прошёл — забери управление.", kb
 
     if pos == 2:
-        where = f"к двери{_room(raw)}" if queue.get("type", "regular") == "regular" else "к стойке"
-        return ("num", "02", "Ты следующий", "", "next"), f"Подходи {where}.", kb
+        if queue.get("type", "regular") == "regular":
+            text = f"Подходи к двери{_room(raw)}."
+            if queue.get("now_serving"):
+                text += f" Сейчас у двери — {escape(queue['now_serving'])}, ты после него."
+        else:
+            text = "Подходи к стойке — ты следующий."
+            if queue.get("now_called"):
+                text += f" Сейчас вызван №{queue['now_called']}."
+        return ("num", "02", "Ты следующий", "", "next"), text, kb
 
     if queue.get("now_serving") and queue.get("then"):
         sub = f"у двери {queue['now_serving']},\nпотом {queue['then']}"
+    elif queue.get("now_called"):
+        sub = f"сейчас вызван №{queue['now_called']},\nперед тобой {people(me['ahead'])}"
     else:
         sub = f"перед тобой {people(me['ahead'])}"
     n = queue.get("notify_before") or 1

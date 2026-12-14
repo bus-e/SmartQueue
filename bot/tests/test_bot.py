@@ -44,10 +44,10 @@ def test_card_waiting_like_mockup():
 
 def test_card_next_and_first():
     pic, text, _ = card(Q, entry(position=2, ahead=1), NOW)
-    assert pic[2:4] == ("Ты следующий", "") and text == "Подходи к двери 304."
+    assert pic[2:4] == ("Ты следующий", "") and text.startswith("Подходи к двери 304.")
     pic, text, kb = card(Q, entry(position=1, ahead=0, can_next=True), NOW)
     assert pic == ("num", "01", "Твоя очередь", "ты управляешь", "lead")
-    assert text == "Зайди. Когда выйдешь — нажми «Следующий»."
+    assert text.startswith("Зайди. Когда выйдешь — нажми «Следующий».")
     assert kb == [[("Следующий", "n:7")], [("Кто в очереди", "w:K7M2QX"), ("Выйти", "l:7")]]
 
 
@@ -73,6 +73,24 @@ def test_operator_card_has_qr_and_console():
     ]
     pic, text, kb = card(Q | {"status": "closed"}, None, NOW)
     assert "завершена" in text and kb == [] and pic[-1] == "closed"
+
+
+def test_console_shows_current_and_next():
+    es = [
+        {"id": 1, "number": 1, "status": "called", "name": "Камень"},
+        {"id": 2, "number": 2, "status": "waiting", "name": "Булыга"},
+        {"id": 3, "number": 3, "status": "waiting", "name": "Иван"},
+    ]
+    pic, text, _ = card(Q | {"role": "owner"}, None, NOW, entries=es)
+    assert pic == ("num", "01", "Сейчас: Камень", "следующий — Булыга", "next")
+    assert "Сейчас: <b>№1 Камень</b>" in text and "Следующий: <b>№2 Булыга</b>" in text and "№3 Иван" in text
+    pic, text, _ = card(Q | {"role": "owner"}, None, NOW, entries=es[1:])
+    assert pic[2] == "Следующий: Булыга" and "Сейчас" not in text
+
+
+def test_first_sees_who_is_next():
+    _, text, _ = card(Q | {"then": "Анна"}, entry(position=1, ahead=0, can_next=True), NOW)
+    assert "Следующий — <b>Анна</b>" in text
 
 
 def test_card_not_joined_and_escaping():

@@ -69,7 +69,7 @@ CODE = re.compile(r"^\s*([A-HJ-NP-Za-hj-np-z2-9]{6})\s*$")
 
 
 # цвета кнопок, как в макете: «Следующий» — синяя, «Вызвать следующего» и «Забрать управление» — зелёные
-STYLE = {"n": "primary", "c": "success", "t": "success", "ok": "success"}
+STYLE = {"n": "primary", "c": "success", "t": "success", "ok": "success", "xx": "danger"}
 
 
 def button_of(text: str, data: str) -> InlineKeyboardButton:
@@ -126,13 +126,15 @@ async def show(
         q = await a.queue(code, tg_id, name)
         q.update(next((x for x in await a.my_queues(tg_id, name) if x["code"] == q["code"]), {}))
         me = await a.me(code, tg_id, name)
+        staff = q.get("role") in ("owner", "operator")
+        entries = await a.entries(code, tg_id, name) if staff and q["status"] == "open" else []
     except ApiError as e:
         if update.callback_query:
             await update.callback_query.answer(e.message, show_alert=True)
         else:
             await say(update, f"⚠️ {e.message}")
         return
-    pic, text, kb = card(q, me, created=created)
+    pic, text, kb = card(q, me, created=created, entries=entries)
     png = draw(pic, bot_link(ctx, q["code"]))
     if update.callback_query and not created:
         try:
@@ -324,10 +326,19 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             )
             code = entry["code"]
         elif action == "c":
+            # «Вызвать следующего»: предыдущий вызванный обслужен, вызываем первого ждущего
+            for e in await a.entries(arg, tg_id, name):
+                if e["status"] == "called":
+                    await a.set_status(e["id"], "served", tg_id, name)
             called = await a.call_next(arg, tg_id, name)
-            await cq.answer(f"Вызван №{called['number']}")
+            await cq.answer(f"Вызван №{called['number']} {called.get('name') or ''}".strip())
             code = arg
-        elif action == "x":
+        elif action == "x":  # сначала подтверждение — чтобы не закрыть очередь случайным нажатием
+            await cq.answer("Точно закрыть? Все в очереди получат уведомление.", show_alert=True)
+            sure = [[("Да, закрыть очередь", f"xx:{arg}"), ("Отмена", f"r:{arg}")]]
+            await cq.edit_message_reply_markup(markup(sure))
+            return
+        elif action == "xx":
             await a.close_queue(arg, tg_id, name)
             await cq.answer("Очередь закрыта")
             code = arg

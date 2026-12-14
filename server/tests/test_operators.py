@@ -41,6 +41,7 @@ def test_owner_invites_operator(client):
     assert seen["invite"] is None and [p["name"] for p in seen["operators"]] == ["Егор", "Ольга"]
     client.post(f"/api/v1/queues/{code}/entries", json={"source": "bot"}, headers=ivan)
     assert client.post(f"/api/v1/queues/{code}/calls", headers=olga).status_code == 201
+    assert client.get(f"/api/v1/queues/{code}").json()["now_called"] == 1  # табло «сейчас №1»
     assert client.get(f"/api/v1/queues/{code}/operators", headers=ivan).status_code == 403
 
 

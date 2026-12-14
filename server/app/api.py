@@ -122,6 +122,12 @@ def avg_minutes(q: Queue, last: int = 5) -> float | None:
     return (marks[-1] - marks[0]).total_seconds() / 60 / (len(marks) - 1)
 
 
+def _last_called(q: Queue) -> int | None:
+    """Номер последнего вызванного в бизнес-очереди — как на табло «сейчас №»."""
+    called = [e for e in q.entries if e.status is EntryStatus.CALLED and e.called_at]
+    return max(called, key=lambda e: e.called_at).number if called else None  # type: ignore[arg-type,return-value]
+
+
 def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
     w = q.waiting()
     first = w[0] if w else None
@@ -135,6 +141,7 @@ def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
         "notify_before": q.notify_before.value,
         "now_serving": _name(s, first) if first and q.type is QueueType.REGULAR else None,
         "then": _name(s, w[1]) if len(w) > 1 and q.type is QueueType.REGULAR else None,
+        "now_called": _last_called(q),
         "avg_minutes": round(avg, 1) if avg is not None else None,
     }
     if user:

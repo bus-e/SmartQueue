@@ -96,7 +96,7 @@ def test_create_join_next_leave(monkeypatch):
             ctx(app, [code]),
         )
         text, markup = anna_chat.sent[-1]
-        assert text == "Подходи к двери." and any(d.startswith("l:") for d in buttons(markup))
+        assert text.startswith("Подходи к двери.") and any(d.startswith("l:") for d in buttons(markup))
 
         # Егор нажимает «Следующий» — Анна становится первой
         next_btn = next(d for d in buttons(kb) if d.startswith("n:"))
@@ -194,7 +194,17 @@ def test_operator_adds_person_manually(monkeypatch):
         )
         names = [e["name"] for e in await api.entries(q["code"], 1, "Егор")]
         assert names == ["Мария Петровна"]
-        assert "Пульт" in chat.sent[-1][0]  # карточка пульта
+        await api.add_manual(q["code"], "Иван", 1, "Егор")
+        for _ in range(2):  # два вызова подряд: Мария обслужена, вызван Иван
+            cb = Callback(f"c:{q['code']}")
+            await bot.button(
+                SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=cb),
+                ctx(app, data=data),
+            )
+        assert cb.answers[0] == "Вызван №2 Иван"
+        assert "Сейчас: <b>№2 Иван</b>" in cb.edits[-1][0]
+        assert [e["status"] for e in await api.entries(q["code"], 1, "Егор")] == ["called"]
+        assert "Следующий: <b>№1 Мария Петровна</b>" in chat.sent[-1][0]  # пульт показывает, кто следующий
         await api.close()
 
     asyncio.run(scenario())
@@ -222,7 +232,7 @@ def test_operator_invite_link(monkeypatch):
             SimpleNamespace(effective_user=olga, effective_chat=olga_chat, callback_query=None),
             ctx(app, [start]),
         )
-        assert "Пульт" in olga_chat.sent[-1][0]
+        assert "В очереди — 0 человек" in olga_chat.sent[-1][0]
         assert [x["role"] for x in await api.my_queues(2, "Ольга")] == ["operator"]
         await api.close()
 
