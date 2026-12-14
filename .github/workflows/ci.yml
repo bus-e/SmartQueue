@@ -26,6 +26,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - name: Статический анализ
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy app
       - run: pytest
 
   bot:
@@ -39,4 +44,23 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - name: Статический анализ
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy smartqueue_bot
       - run: pytest
+
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test

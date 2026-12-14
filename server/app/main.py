@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app import push
 from app.api import Unauthorized, router
 from app.domain.model import Conflict, DomainError, Forbidden, QueueClosed, QueueCode
 from app.qr import router as qr_router
@@ -40,6 +41,8 @@ def create_app(store: MemoryStore | None = None) -> FastAPI:
     app.state.store = store or default_store()
     app.include_router(router)
     app.include_router(qr_router)
+    app.include_router(push.router)
+    push.start(app.state.store)  # отправщик push-уведомлений сайта, если заданы ключи VAPID
 
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
