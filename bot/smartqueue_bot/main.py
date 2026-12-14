@@ -353,6 +353,21 @@ async def stop_sender(app: Application) -> None:
         task.cancel()
 
 
+async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    """Любая неожиданная ошибка (например, сервер не отвечает) — человеку понятный ответ, а не тишина."""
+    log.error("ошибка обработки: %s", ctx.error, exc_info=ctx.error)
+    if not isinstance(update, Update):
+        return
+    text = "⚠️ Сервер SmartQueue сейчас не отвечает. Попробуй через минуту."
+    try:
+        if update.callback_query:
+            await update.callback_query.answer(text, show_alert=True)
+        elif update.effective_chat:
+            await update.effective_chat.send_message(text)
+    except Exception:  # noqa: BLE001 — сообщить не удалось, остаётся запись в журнале
+        pass
+
+
 def build(token: str, api_url: str, bot_key: str) -> Application:
     app = Application.builder().token(token).post_init(start_sender).post_shutdown(stop_sender).build()
     app.bot_data["api"] = Api(api_url, bot_key)
@@ -363,6 +378,7 @@ def build(token: str, api_url: str, bot_key: str) -> Application:
     app.add_handler(CommandHandler("skip", skip))
     app.add_handler(CallbackQueryHandler(button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text))
+    app.add_error_handler(on_error)
     return app
 
 
