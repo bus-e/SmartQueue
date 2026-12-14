@@ -109,6 +109,9 @@ class MemoryStore:
         self.subscriptions: dict[str, list[str]] = {}  # подписки браузеров (Web Push) по пользователям
         self.version: dict[str, int] = {}  # счётчик изменений очереди — для рассылки по WebSocket
         self.feedback: list[Feedback] = []
+        self.logins: dict[
+            str, tuple[datetime, str | None]
+        ] = {}  # вход на сайт через Telegram: ключ -> (когда, кто)
 
     @contextmanager
     def tx(self) -> Iterator[MemoryStore]:
@@ -136,6 +139,39 @@ class MemoryStore:
     def by_token(self, token: str) -> User | None:
         uid = self._by_token.get(_hash(token))
         return self._users.get(uid) if uid else None
+
+    def issue_token(self, user: User) -> str:
+        """Новый токен сайта для существующего пользователя — после входа через Telegram."""
+        token = secrets.token_urlsafe(24)
+        self._by_token[_hash(token)] = user.id
+        return token
+
+    # вход на сайт через бота: сайт берёт ключ, человек открывает бота по ссылке, бот подтверждает ключ
+    LOGIN_TTL = 600  # секунд
+
+    def start_login(self) -> str:
+        now = self.clock()
+        self.logins = {k: v for k, v in self.logins.items() if (now - v[0]).total_seconds() < self.LOGIN_TTL}
+        key = secrets.token_urlsafe(12)
+        self.logins[key] = (now, None)
+        return key
+
+    def confirm_login(self, key: str, user: User) -> bool:
+        pending = self.logins.get(key)
+        if pending is None or (self.clock() - pending[0]).total_seconds() >= self.LOGIN_TTL:
+            return False
+        self.logins[key] = (pending[0], user.id)
+        return True
+
+    def finish_login(self, key: str) -> User | None | bool:
+        """None — ещё не подтверждён; False — ключа нет или истёк; User — вошёл (ключ одноразовый)."""
+        pending = self.logins.get(key)
+        if pending is None or (self.clock() - pending[0]).total_seconds() >= self.LOGIN_TTL:
+            return False
+        if pending[1] is None:
+            return None
+        del self.logins[key]
+        return self._users.get(pending[1]) or False
 
     def telegram_user(self, telegram_id: int, name: str) -> User:
         uid = self._by_telegram.get(telegram_id)

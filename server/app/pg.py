@@ -173,6 +173,11 @@ class PgStore(MemoryStore):
         self._sql("UPDATE users SET guest_token_hash = %s WHERE id = %s", _hash(token), int(user.id))
         return user, token
 
+    def issue_token(self, user: User) -> str:
+        token = super().issue_token(user)
+        self._sql("UPDATE users SET guest_token_hash = %s WHERE id = %s", _hash(token), int(user.id))
+        return token
+
     def telegram_user(self, telegram_id: int, name: str) -> User:
         known = telegram_id in self._by_telegram
         user = super().telegram_user(telegram_id, name)

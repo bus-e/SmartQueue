@@ -217,3 +217,18 @@ def test_feedback_and_stats_from_database(server, clock):
     assert st["by_source"] == {"site": 1, "bot": 1}
     assert st["avg_wait_minutes"] == 4.0
     assert st["feedback"]["count"] == 1 and st["feedback"]["last"][0]["text"] == "Удобно"
+
+
+def test_telegram_login_token_survives_restart(server, monkeypatch):
+    monkeypatch.setenv("BOT_USERNAME", "sq_test_bot")
+    c = server()
+    code = c.post("/api/v1/queues", json={"title": "Зачёт", "source": "bot"}, headers=tg(7, "Егор")).json()[
+        "code"
+    ]
+    key = c.post("/api/v1/auth/telegram").json()["key"]
+    c.post(f"/api/v1/auth/telegram/{key}/confirm", headers=tg(7, "Егор"))
+    token = c.get(f"/api/v1/auth/telegram/{key}").json()["token"]
+
+    c2 = server()  # после перезапуска сайт остаётся в аккаунте Telegram
+    mine = c2.get("/api/v1/me/queues", headers={"X-Guest-Token": token}).json()
+    assert [q["code"] for q in mine] == [code]
