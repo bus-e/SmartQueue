@@ -24,12 +24,16 @@ if URL:
     from app.main import create_app
     from app.pg import PgStore, plain_url
 
-    spec = importlib.util.spec_from_file_location(
-        "m0001", os.path.join(os.path.dirname(__file__), "..", "migrations", "versions", "0001_init.py")
-    )
-    assert spec and spec.loader
-    m0001 = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m0001)  # type: ignore[union-attr]
+    def migration(name):
+        spec = importlib.util.spec_from_file_location(
+            name, os.path.join(os.path.dirname(__file__), "..", "migrations", "versions", f"{name}.py")
+        )
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)  # type: ignore[union-attr]
+        return module
+
+    MIGRATIONS = [migration("0001_init"), migration("0002_feedback")]
 
 
 class Clock:
@@ -53,7 +57,8 @@ def clock():
 def fresh_db():
     with psycopg.connect(plain_url(URL), autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
-        c.execute(m0001.UPGRADE)
+        for m in MIGRATIONS:
+            c.execute(m.UPGRADE)
     return URL
 
 
@@ -192,3 +197,23 @@ def test_database_constraint_rolls_back_memory(server, monkeypatch):
         c.post(f"/api/v1/queues/{code}/entries", json={}, headers=igor)
     monkeypatch.undo()
     assert c.get(f"/api/v1/queues/{code}").json()["waiting"] == 1
+
+
+def test_feedback_and_stats_from_database(server, clock):
+    """Отзывы хранятся в базе; статистика считает всю историю, в том числе давно завершённые очереди."""
+    c = server()
+    egor, anna = guest(c, "Егор"), tg(1001, "Анна")
+    code = c.post("/api/v1/queues", json={"title": "Зачёт"}, headers=egor).json()["code"]
+    first = c.post(f"/api/v1/queues/{code}/entries", json={}, headers=egor).json()
+    c.post(f"/api/v1/queues/{code}/entries", json={"source": "bot"}, headers=anna)
+    clock.wait(4)
+    c.patch(f"/api/v1/entries/{first['id']}", json={"status": "served"}, headers=egor)
+    c.patch(f"/api/v1/queues/{code}", json={"status": "closed"}, headers=egor)
+    assert c.post("/api/v1/feedback", json={"rating": 5, "text": "Удобно"}, headers=egor).status_code == 201
+
+    clock.wait(60 * 48)  # через двое суток очередь уже не загружается в память
+    st = server().get("/api/v1/stats").json()
+    assert st["queues"] == 1 and st["joins"] == 2 and st["served"] == 1
+    assert st["by_source"] == {"site": 1, "bot": 1}
+    assert st["avg_wait_minutes"] == 4.0
+    assert st["feedback"]["count"] == 1 and st["feedback"]["last"][0]["text"] == "Удобно"

@@ -123,3 +123,39 @@ def test_plain_code_and_errors(monkeypatch):
         await api.close()
 
     asyncio.run(scenario())
+
+
+def test_feedback_rating_and_text(monkeypatch):
+    server, api, app = setup(monkeypatch)
+
+    async def scenario():
+        anna, chat, data = user(7, "Анна"), Chat(), {}
+        upd = SimpleNamespace(effective_user=anna, effective_chat=chat, callback_query=None)
+        await bot.start(upd, ctx(app, args=["feedback"], data=data))  # ссылка со страницы очереди
+        assert buttons(chat.sent[-1][1]) == ["fb:1", "fb:2", "fb:3", "fb:4", "fb:5"]
+        cb = Callback("fb:4")
+        await bot.button(
+            SimpleNamespace(effective_user=anna, effective_chat=chat, callback_query=cb), ctx(app, data=data)
+        )
+        assert "★★★★☆" in cb.edits[0][0]
+        msg = SimpleNamespace(text="Удобно, но хочу видеть время ожидания")
+        await bot.text(
+            SimpleNamespace(effective_user=anna, effective_chat=chat, message=msg), ctx(app, data=data)
+        )
+        assert chat.sent[-1][0].startswith("Спасибо")
+        # второй отзыв — только оценка, через /skip
+        await bot.feedback(upd, ctx(app, data=data))
+        cb = Callback("fb:5")
+        await bot.button(
+            SimpleNamespace(effective_user=anna, effective_chat=chat, callback_query=cb), ctx(app, data=data)
+        )
+        await bot.skip(upd, ctx(app, data=data))
+        assert chat.sent[-1][0].startswith("Спасибо")
+        await api.close()
+
+    asyncio.run(scenario())
+    fb = server.state.store.feedback
+    assert [(f.rating, f.text, f.source.value) for f in fb] == [
+        (4, "Удобно, но хочу видеть время ожидания", "bot"),
+        (5, "", "bot"),
+    ]

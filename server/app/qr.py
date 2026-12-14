@@ -75,6 +75,7 @@ PAGE = """<!doctype html>
   .site {{ background:linear-gradient(180deg,#5d6be8,#4351c9); }}
   .off {{ background:transparent; color:var(--soft) !important; border:1px dashed var(--soft); pointer-events:none; }}
   .closed {{ color:#d0453b; font-weight:700; }}
+  .fb {{ display:block; text-align:center; margin-top:18px; color:var(--soft); font-size:14px; }}
 </style></head>
 <body><main>
   <div class="brand">SmartQueue</div>
@@ -114,4 +115,6 @@ def queue_page(code: str, request: Request, s: MemoryStore = Depends(store)) -> 
         body = f'<p class="meta">Сейчас в очереди {waiting} {word}. Регистрация не нужна.</p>' + "".join(
             links
         )
+        if bot:
+            body += f'<a class="fb" href="https://t.me/{escape(bot)}?start=feedback">Оставить отзыв о SmartQueue</a>'
     return HTMLResponse(PAGE.format(title=escape(title), pretty=pretty(c), body=body))

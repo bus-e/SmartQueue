@@ -67,6 +67,29 @@ class Notification:
     sent_at: datetime | None = None
 
 
+@dataclass
+class Feedback:
+    """Отзыв пользователя: оценка 1–5 и необязательный текст."""
+
+    id: int
+    user_id: str | None
+    rating: int
+    text: str
+    source: Source
+    created_at: datetime
+
+
+@dataclass
+class Activity:
+    """Сырые данные для статистики (app/stats.py): что происходило в сервисе за всё время."""
+
+    users: int
+    queues: list[tuple[datetime | None, str]]  # (когда создана, тип)
+    members: list[tuple[str, str, datetime, datetime | None]]  # (источник, статус, вошёл, дождался)
+    notifications: list[str]  # статусы уведомлений
+    feedback: list[Feedback]
+
+
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -85,6 +108,7 @@ class MemoryStore:
         self.has_push: set[str] = set()  # у кого на сайте включены push-уведомления
         self.subscriptions: dict[str, list[str]] = {}  # подписки браузеров (Web Push) по пользователям
         self.version: dict[str, int] = {}  # счётчик изменений очереди — для рассылки по WebSocket
+        self.feedback: list[Feedback] = []
 
     @contextmanager
     def tx(self) -> Iterator[MemoryStore]:
@@ -233,3 +257,24 @@ class MemoryStore:
             n.attempts += 1
             n.status = "failed" if n.attempts >= MAX_ATTEMPTS else "pending"
         return n
+
+    # ---------------------------------------------------------------- отзывы и статистика
+    def add_feedback(self, user: User, rating: int, text: str, source: Source) -> Feedback:
+        item = Feedback(len(self.feedback) + 1, user.id, rating, text.strip(), source, self.clock())
+        self.feedback.append(item)
+        return item
+
+    def activity(self) -> Activity:
+        """В памяти — только то, что сейчас держит процесс; PgStore читает всю историю из базы."""
+        members = [
+            (e.source.value, e.status.value, e.joined_at, e.called_at or e.served_at)
+            for q in self._queues.values()
+            for e in q.entries
+        ]
+        return Activity(
+            users=len(self._users),
+            queues=[(None, q.type.value) for q in self._queues.values()],
+            members=members,
+            notifications=[n.status for n in self.journal.values()],
+            feedback=list(self.feedback),
+        )
