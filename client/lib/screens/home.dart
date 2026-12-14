@@ -104,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (api == null) return;
     final name = await TelegramLogin.show(context, api);
     if (name == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ты вошёл через Telegram: $name')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Вход через Telegram: $name')));
     await _loadMine();
   }
 
@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_mine.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text('Здесь появятся очереди, где ты стоишь или которые создал.',
+            child: Text('Здесь появятся очереди, где ты стоишь или которыми управляешь.',
                 style: TextStyle(color: p.soft, fontWeight: FontWeight.w600)),
           ),
         for (final q in _mine) _MyQueue(q, onBack: _loadMine),

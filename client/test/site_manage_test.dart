@@ -118,7 +118,7 @@ void main() {
             {'id': 3, 'position': 3, 'status': 'waiting', 'is_me': !first, 'name': 'Илья'},
           ],
           'GET /me/notifications': [
-            {'title': 'Зачёт', 'text': 'Вы первый — заходите.', 'type': 'first'}
+            {'title': 'Зачёт', 'text': 'Ваша очередь — заходите.', 'type': 'first'}
           ],
           'PATCH /entries/2': {'id': 2, 'status': 'removed', 'code': 'K7M2QX'},
         };
@@ -131,11 +131,11 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PositionScreen(api: api, code: 'K7M2QX')));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.byTooltip('Убрать — не пришёл'), findsNWidgets(2));
+      expect(find.byTooltip('Убрать из очереди'), findsNWidgets(2));
       expect(find.text('Завершить очередь'), findsOneWidget);
-      expect(find.text('Зачёт: Вы первый — заходите.'), findsOneWidget);
+      expect(find.text('Зачёт: Ваша очередь — заходите.'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Убрать — не пришёл').first);
+      await tester.tap(find.byTooltip('Убрать из очереди').first);
       await tester.pump();
       expect(log.any((r) => r.method == 'PATCH' && r.url.path.endsWith('/entries/2')), isTrue);
       await tester.pumpWidget(const SizedBox());
@@ -149,7 +149,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
       expect(find.text('Примерно 8 мин.'), findsOneWidget);
-      expect(find.byTooltip('Убрать — не пришёл'), findsNothing);
+      expect(find.byTooltip('Убрать из очереди'), findsNothing);
       expect(find.text('Завершить очередь'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
@@ -206,14 +206,14 @@ void main() {
       await tester.pump();
       expect(find.text('Ты третий'), findsOneWidget);
       expect(find.text('у двери · управляет очередью'), findsOneWidget);
-      expect(find.text('следующий'), findsOneWidget);
+      expect(find.text('на очереди'), findsOneWidget);
       expect(find.text('Ты'), findsOneWidget);
       expect(find.text('Напомним, когда перед тобой останется один человек.'), findsOneWidget);
       expect(find.text('Позвать друга'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('пульт оператора: вызванный, «Пришла» и «Вызвать следующего»', (tester) async {
+    testWidgets('пульт оператора: вызванный, «На месте» и «Вызвать следующего»', (tester) async {
       SharedPreferences.setMockInitialValues({'guest_token': 'tok'});
       await tester.binding.setSurfaceSize(const Size(1300, 1200));
       final log = <http.Request>[];
@@ -255,7 +255,7 @@ void main() {
       expect(find.text('Егор · добавить'), findsOneWidget);
       expect(find.text('13'), findsOneWidget);
 
-      await tester.tap(find.text('Пришла'));
+      await tester.tap(find.text('На месте'));
       await tester.pump();
       expect(jsonDecode(log.lastWhere((r) => r.method == 'PATCH').body), {'status': 'served'});
 
