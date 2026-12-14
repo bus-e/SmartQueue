@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'queue_code.dart';
 import 'screens/create.dart';
+import 'screens/feedback.dart';
 import 'screens/home.dart';
 import 'screens/join.dart';
 import 'screens/position.dart';
@@ -32,6 +33,7 @@ class SmartQueueApp extends StatelessWidget {
       routes: {
         '/': (_) => HomeScreen(api: api),
         '/create': (_) => CreateScreen(api: api),
+        '/feedback': (_) => FeedbackScreen(api: api),
         '/operator': (_) => const StubScreen(title: 'Пульт оператора', sprint: 'спринт 4'),
         '/account': (_) => const StubScreen(title: 'Аккаунт', sprint: 'после обязательного'),
       },
