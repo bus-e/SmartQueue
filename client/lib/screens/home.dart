@@ -6,6 +6,7 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/ui.dart';
 import 'create.dart';
+import 'telegram_login.dart';
 
 /// «третий», «четвёртый» — как в макете «Ты третий».
 String ordinalWord(int n) {
@@ -43,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
   bool _busy = false;
   bool _hasToken = false;
+  String? _tgName; // вошли через Telegram — имя в шапке
   List<Map<String, dynamic>> _mine = const [];
 
   @override
@@ -57,7 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (api == null) return;
     try {
       api.guestToken ??= await Session.load();
-      if (mounted) setState(() => _hasToken = api.guestToken != null);
+      final tg = await Session.telegramName();
+      if (mounted) {
+        setState(() {
+          _hasToken = api.guestToken != null;
+          _tgName = tg;
+        });
+      }
       final mine = await api.myQueues();
       if (mounted) setState(() => _mine = mine);
     } catch (_) {
@@ -89,6 +97,25 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _login() async {
+    final api = widget.api;
+    if (api == null) return;
+    final name = await TelegramLogin.show(context, api);
+    if (name == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ты вошёл через Telegram: $name')));
+    await _loadMine();
+  }
+
+  Future<void> _logout() async {
+    await Session.clear();
+    widget.api?.guestToken = null;
+    setState(() {
+      _tgName = null;
+      _hasToken = false;
+      _mine = const [];
+    });
   }
 
   void _scroll(GlobalKey key) {
@@ -164,17 +191,39 @@ class _HomeScreenState extends State<HomeScreen> {
       _NavItem('Создать', onTap: () => _scroll(_createKey)),
       _NavItem('Мои очереди', onTap: () => _scroll(_mineKey)),
       const SizedBox(width: 6),
-      FilledButton(
-        onPressed: () => Navigator.pushNamed(context, '/feedback'),
-        style: FilledButton.styleFrom(
-          backgroundColor: p.ink,
-          foregroundColor: p.page,
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      if (_tgName == null)
+        FilledButton(
+          onPressed: _login,
+          style: FilledButton.styleFrom(
+            backgroundColor: p.ink,
+            foregroundColor: p.page,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: const Text('Войти через Telegram', style: TextStyle(fontWeight: FontWeight.w800)),
+        )
+      else
+        PopupMenuButton<String>(
+          tooltip: 'Аккаунт',
+          onSelected: (_) => _logout(),
+          itemBuilder: (_) => const [PopupMenuItem(value: 'out', child: Text('Выйти из аккаунта'))],
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.fromLTRB(6, 0, 14, 0),
+            decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(14)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: p.ink,
+                child: Text(_tgName!.characters.first.toUpperCase(),
+                    style: TextStyle(color: p.page, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 8),
+              Text(_tgName!, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+            ]),
+          ),
         ),
-        child: const Text('Оставить отзыв', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
     ]);
 
     return SitePage(
@@ -200,6 +249,13 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 14),
             create,
           ],
+          const SizedBox(height: 10),
+          Center(
+            child: TextButton(
+              onPressed: () => Navigator.pushNamed(context, '/feedback'),
+              child: const Text('Оставить отзыв о SmartQueue', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
         ]),
       ),
     );

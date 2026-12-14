@@ -75,7 +75,8 @@ void main() {
 
   testWidgets('с главной открывается экран отзыва', (tester) async {
     await tester.pumpWidget(const SmartQueueApp());
-    await tester.tap(find.text('Оставить отзыв'));
+    await tester.ensureVisible(find.text('Оставить отзыв о SmartQueue'));
+    await tester.tap(find.text('Оставить отзыв о SmartQueue'));
     await tester.pumpAndSettle();
     expect(find.text('Как вам SmartQueue?'), findsOneWidget);
   });

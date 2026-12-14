@@ -54,6 +54,19 @@ class ApiClient {
     return guestToken!;
   }
 
+  /// Вход через Telegram, шаг 1: ключ и ссылка на бота (t.me/…?start=login_ключ).
+  Future<Map<String, dynamic>> telegramStart() async =>
+      _map(_read(await _http.post(_uri('/auth/telegram'), headers: _headers)));
+
+  /// Шаг 2: подтвердил ли человек вход в боте. Если да — сохраняем токен его аккаунта.
+  /// Возвращает имя или null, пока не подтвердил.
+  Future<String?> telegramStatus(String key) async {
+    final body = _map(_read(await _http.get(_uri('/auth/telegram/$key'), headers: _headers)));
+    if (body['status'] != 'ok') return null;
+    guestToken = body['token'] as String;
+    return (body['user'] as Map)['name'] as String;
+  }
+
   /// Очередь по коду: название, тип, статус, сколько ждут.
   Future<Map<String, dynamic>> queue(String code) async =>
       _map(_read(await _http.get(_uri('/queues/$code'), headers: _headers)));
