@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.store import MemoryStore
 from smartqueue_bot.client import Api, ApiError
+from smartqueue_bot.picture import draw
 from smartqueue_bot.views import card, people, who
 
 NOW = datetime(2026, 11, 26, 10, 0, tzinfo=timezone.utc)
@@ -34,36 +35,77 @@ def test_people_forms():
     ]
 
 
-def test_card_waiting():
-    text, kb = card(Q, entry(), NOW)
-    assert "Ты <b>3-й</b>" in text and "Перед тобой — 2 человека" in text and "Максим" in text
-    assert kb[-1] == [("Выйти из очереди", "l:7")]
+def test_card_waiting_like_mockup():
+    pic, text, kb = card(Q | {"then": "Дарья", "notify_before": 1}, entry(), NOW)
+    assert pic == ("num", "03", "Ты третий", "у двери Максим,\nпотом Дарья", "wait")
+    assert text == "Очередь к 304 ауд. Напишу, когда перед тобой останется один."
+    assert kb == [[("Кто в очереди", "w:K7M2QX"), ("Обновить", "r:K7M2QX")], [("Выйти", "l:7")]]
 
 
-def test_card_first_has_next_button():
-    text, kb = card(Q, entry(position=1, ahead=0, can_next=True), NOW)
-    assert "Твоя очередь" in text and kb[0] == [("Следующий", "n:7")]
+def test_card_next_and_first():
+    pic, text, _ = card(Q, entry(position=2, ahead=1), NOW)
+    assert pic[2:4] == ("Ты следующий", "") and text.startswith("Подходи к двери 304.")
+    pic, text, kb = card(Q, entry(position=1, ahead=0, can_next=True), NOW)
+    assert pic == ("num", "01", "Твоя очередь", "ты управляешь", "lead")
+    assert text.startswith("Зайди. Когда выйдешь — нажми «Следующий».")
+    assert kb == [[("Следующий", "n:7")], [("Кто в очереди", "w:K7M2QX"), ("Выйти", "l:7")]]
 
 
-def test_take_over_button_only_after_ten_minutes():
+def test_take_over_card_only_after_ten_minutes():
     later = (NOW + timedelta(minutes=3)).isoformat()
-    _, kb = card(Q, entry(position=2, ahead=1, take_over_at=later, first_id=5), NOW)
-    assert all("t:" not in d for row in kb for _, d in row)
-    due = (NOW - timedelta(seconds=1)).isoformat()
-    text, kb = card(Q, entry(position=2, ahead=1, take_over_at=due, first_id=5), NOW)
-    assert kb[0] == [("Забрать управление", "t:5")] and "больше 10 минут" in text
+    pic, _, kb = card(Q, entry(position=2, ahead=1, take_over_at=later, first_id=5), NOW)
+    assert pic[0] == "num" and all("t:" not in d for row in kb for _, d in row)
+    due = (NOW - timedelta(minutes=2)).isoformat()
+    pic, text, kb = card(Q, entry(position=2, ahead=1, take_over_at=due, first_id=5), NOW)
+    assert (
+        pic == ("ring", "12", "Максим молчит\n12 минут") and text == "Если он уже прошёл — забери управление."
+    )
+    assert kb == [[("Забрать управление", "t:5"), ("Подождать", "r:K7M2QX")]]
 
 
-def test_card_operator_and_closed():
-    _, kb = card(Q | {"role": "owner"}, None, NOW)
-    assert kb[0] == [("Вызвать следующего", "c:K7M2QX")] and kb[-1] == [("Закрыть очередь", "x:K7M2QX")]
-    text, kb = card(Q | {"status": "closed"}, None, NOW)
-    assert "завершена" in text and kb == []
+def test_operator_card_has_qr_and_console():
+    pic, text, kb = card(Q | {"role": "owner"}, None, NOW, created=True)
+    assert pic == ("qr", "K7M2QX") and text.startswith("Готово, ты оператор")
+    assert kb == [
+        [("Вызвать следующего", "c:K7M2QX")],
+        [("+ Вручную", "m:K7M2QX"), ("Операторы", "o:K7M2QX")],
+        [("Закрыть очередь", "x:K7M2QX")],
+    ]
+    pic, text, kb = card(Q | {"status": "closed"}, None, NOW)
+    assert "завершена" in text and kb == [] and pic[-1] == "closed"
+
+
+def test_console_shows_current_and_next():
+    es = [
+        {"id": 1, "number": 1, "status": "called", "name": "Камень"},
+        {"id": 2, "number": 2, "status": "waiting", "name": "Булыга"},
+        {"id": 3, "number": 3, "status": "waiting", "name": "Иван"},
+    ]
+    pic, text, _ = card(Q | {"role": "owner"}, None, NOW, entries=es)
+    assert pic == ("num", "01", "Сейчас: Камень", "следующий — Булыга", "next")
+    assert "Сейчас: <b>№1 Камень</b>" in text and "Следующий: <b>№2 Булыга</b>" in text and "№3 Иван" in text
+    pic, text, _ = card(Q | {"role": "owner"}, None, NOW, entries=es[1:])
+    assert pic[2] == "Следующий: Булыга" and "Сейчас" not in text
+
+
+def test_first_sees_who_is_next():
+    _, text, _ = card(Q | {"then": "Анна"}, entry(position=1, ahead=0, can_next=True), NOW)
+    assert "Следующий — <b>Анна</b>" in text
 
 
 def test_card_not_joined_and_escaping():
-    text, kb = card(Q | {"title": "<b>Зачёт</b>"}, None, NOW)
+    _, text, kb = card(Q | {"title": "<b>Зачёт</b>"}, None, NOW)
     assert "&lt;b&gt;Зачёт" in text and kb == [[("Встать в очередь", "j:K7M2QX")]]
+
+
+def test_pictures_are_png():
+    for pic in (
+        card(Q, entry(), NOW)[0],
+        ("ring", "10", "Максим молчит\n10 минут"),
+        ("qr", "B3XR8N"),
+    ):
+        png = draw(pic, "https://t.me/sq_bot?start=K7M2QX")
+        assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000
 
 
 def test_who_hides_other_names():

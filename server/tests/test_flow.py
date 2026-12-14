@@ -139,13 +139,19 @@ def test_take_over_after_ten_minutes(client, clock):
     assert me(client, code, igor)["position"] == 1
 
 
-def test_names_hidden_from_regular_participants(client):
+def test_names_seen_only_inside_the_queue(client):
     egor, igor, anna = guest(client, "Егор"), guest(client, "Игорь"), guest(client, "Анна")
     code = create(client, egor)
     for who in (igor, anna):
         client.post(f"/api/v1/queues/{code}/entries", json={}, headers=who)
+    # участник видит, кто у двери и кто следующий (макет «Кто в очереди»)
     seen_by_anna = client.get(f"/api/v1/queues/{code}/entries", headers=anna).json()
-    assert [e["name"] for e in seen_by_anna] == [None, None, "Анна"]
+    assert [e["name"] for e in seen_by_anna] == ["Егор", "Игорь", "Анна"]
+    # посторонний — не видит
+    stranger = guest(client, "Олег")
+    assert [e["name"] for e in client.get(f"/api/v1/queues/{code}/entries", headers=stranger).json()] == [
+        None
+    ] * 3
     seen_by_first = client.get(f"/api/v1/queues/{code}/entries", headers=egor).json()
     assert [e["name"] for e in seen_by_first] == ["Егор", "Игорь", "Анна"]
 
