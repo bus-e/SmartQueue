@@ -39,7 +39,7 @@ from telegram.ext import (
 
 from smartqueue_bot import sender
 from smartqueue_bot.client import Api, ApiError
-from smartqueue_bot.picture import render
+from smartqueue_bot.picture import draw
 from smartqueue_bot.views import (
     FEEDBACK_ASK,
     FEEDBACK_KB,
@@ -53,13 +53,14 @@ from smartqueue_bot.views import (
     MENU_JOIN,
     MENU_MY,
     MENU_NEW,
-    NOTIFY_ASK,
-    NOTIFY_KB,
+    TITLE_ASK,
+    TYPE_KB,
     Keyboard,
     card,
     feedback_text_ask,
-    picture,
+    operators_text,
     remove_buttons,
+    type_chosen,
     who,
 )
 
@@ -67,10 +68,29 @@ log = logging.getLogger("smartqueue.bot")
 CODE = re.compile(r"^\s*([A-HJ-NP-Za-hj-np-z2-9]{6})\s*$")
 
 
+# цвета кнопок, как в макете: «Следующий» — синяя, «Вызвать следующего» и «Забрать управление» — зелёные
+STYLE = {"n": "primary", "c": "success", "t": "success", "ok": "success"}
+
+
+def button_of(text: str, data: str) -> InlineKeyboardButton:
+    style = STYLE.get(data.partition(":")[0]) if data != "ok:-" else None
+    return InlineKeyboardButton(text, callback_data=data, api_kwargs={"style": style} if style else None)
+
+
 def markup(kb: Keyboard) -> InlineKeyboardMarkup | None:
     if not kb:
         return None
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=d) for t, d in row] for row in kb])
+    return InlineKeyboardMarkup([[button_of(t, d) for t, d in row] for row in kb])
+
+
+def bot_link(ctx: ContextTypes.DEFAULT_TYPE, start: str) -> str:
+    """Ссылка «открыть бота с параметром» — в QR и в приглашении операторов."""
+    username = (
+        os.environ.get("BOT_USERNAME")
+        or getattr(getattr(ctx, "bot", None), "username", None)
+        or "SmartQueueBot"
+    )
+    return f"https://t.me/{username}?start={start}"
 
 
 def ident(update: Update) -> tuple[int, str]:
@@ -94,8 +114,10 @@ def api(ctx: ContextTypes.DEFAULT_TYPE) -> Api:
     return ctx.application.bot_data["api"]
 
 
-async def show(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: bool = False) -> None:
-    """Показать карточку очереди; при join — сначала встать."""
+async def show(
+    update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: bool = False, created: bool = False
+) -> None:
+    """Карточка очереди: картинка, подпись и кнопки. Кнопки обновляют ту же карточку."""
     tg_id, name = ident(update)
     a = api(ctx)
     try:
@@ -110,9 +132,9 @@ async def show(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: 
         else:
             await say(update, f"⚠️ {e.message}")
         return
-    text, kb = card(q, me)
-    png = render(*picture(q, me))
-    if update.callback_query:
+    pic, text, kb = card(q, me, created=created)
+    png = draw(pic, bot_link(ctx, q["code"]))
+    if update.callback_query and not created:
         try:
             await update.callback_query.edit_message_media(
                 InputMediaPhoto(png, caption=text, parse_mode=ParseMode.HTML), reply_markup=markup(kb)
@@ -131,6 +153,15 @@ async def show(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if ctx.args and CODE.match(ctx.args[0]):
         await show(update, ctx, ctx.args[0].upper(), join=True)
+    elif ctx.args and ctx.args[0].startswith("op_") and ctx.args[0].count("_") == 2:
+        _, code, invite = ctx.args[0].split("_")
+        tg_id, name = ident(update)
+        try:
+            await api(ctx).become_operator(code.upper(), invite, tg_id, name)
+        except ApiError as e:
+            await say(update, f"⚠️ {e.message}")
+            return
+        await show(update, ctx, code.upper())
     elif ctx.args and ctx.args[0] == "feedback":
         await feedback(update, ctx)
     else:
@@ -147,7 +178,7 @@ async def menu(update: Update, text: str) -> None:
 
 async def new(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     state(ctx)["await"] = "title"
-    await say(update, "Как назвать очередь? Например: «Очередь к 304 ауд.»")
+    await say(update, TITLE_ASK)
 
 
 async def feedback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
@@ -214,11 +245,10 @@ async def text(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await show(update, ctx, st["code"])
     elif st.get("await") == "title":
         st["await"], st["title"] = None, msg.strip()[:50]
-        kb = [[("Обычная", "nt:regular"), ("Бизнес", "nt:business")]]
         await say(
             update,
             "Какая очередь?\n• Обычная — управляет первый в очереди.\n• Бизнес — вызывает оператор.",
-            kb,
+            TYPE_KB,
         )
     elif m := CODE.match(msg):
         await show(update, ctx, m.group(1).upper(), join=True)
@@ -234,22 +264,23 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     tg_id, name = ident(update)
     a = api(ctx)
     try:
-        if action == "nt":
-            state(ctx)["type"] = arg
+        if action == "ok":  # уже выбранный вид очереди
             await cq.answer()
-            await cq.edit_message_text(NOTIFY_ASK, reply_markup=markup(NOTIFY_KB))
             return
-        if action == "nb":
+        if action == "nt":
             st = state(ctx)
-            q = await a.create(
-                st.get("title") or "Очередь", st.get("type") or "regular", tg_id, name, int(arg)
-            )
+            q = await a.create(st.get("title") or "Очередь", arg, tg_id, name)
+            st["await"] = None
             await cq.answer("Очередь создана")
-            await cq.edit_message_text(
-                f"Готово. Код очереди: <code>{q['code']}</code>", parse_mode=ParseMode.HTML
-            )
-            await send_qr(update, ctx, q["code"])
-            await show(update, ctx, q["code"])
+            await cq.edit_message_reply_markup(markup(type_chosen(arg)))
+            await show(update, ctx, q["code"], created=True)
+            return
+        if action == "o":
+            q = await a.queue(arg, tg_id, name)
+            info = await a.operators(arg, tg_id, name)
+            link = bot_link(ctx, f"op_{arg}_{info['invite']}") if info.get("invite") else None
+            await cq.answer()
+            await say(update, operators_text(q, info, link))
             return
         if action == "fb":
             st = state(ctx)
@@ -306,19 +337,6 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await show(update, ctx, code, join=action == "j")
     except ApiError as e:
         await cq.answer(e.message, show_alert=True)
-
-
-async def send_qr(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str) -> None:
-    """QR-код новой очереди: распечатать и повесить у двери."""
-    chat = update.effective_chat
-    assert chat is not None
-    try:
-        png = await api(ctx).qr_png(code)
-    except ApiError:
-        return
-    await chat.send_photo(
-        png, caption=f"QR очереди <code>{code}</code> — повесь у двери.", parse_mode=ParseMode.HTML
-    )
 
 
 def open_button(code: str) -> InlineKeyboardMarkup | None:

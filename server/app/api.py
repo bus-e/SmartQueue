@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import os
 from datetime import datetime
 from typing import Literal, Optional
@@ -86,6 +88,10 @@ class EntryIn(BaseModel):
     name: Optional[str] = Field(None, max_length=50)  # только для ручной записи оператором
 
 
+class OperatorIn(BaseModel):
+    invite: str = Field(max_length=64)
+
+
 class EntryPatch(BaseModel):
     status: Literal["served", "left", "removed"]
 
@@ -128,6 +134,7 @@ def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
         "waiting": len(w),
         "notify_before": q.notify_before.value,
         "now_serving": _name(s, first) if first and q.type is QueueType.REGULAR else None,
+        "then": _name(s, w[1]) if len(w) > 1 and q.type is QueueType.REGULAR else None,
         "avg_minutes": round(avg, 1) if avg is not None else None,
     }
     if user:
@@ -292,6 +299,50 @@ def call_next(code: str, user: User = Depends(current_user), s: MemoryStore = De
             raise NotFound("В очереди никого нет")
         s.sync(q)
         return entry_view(s, q, e, user, True)
+
+
+# ---------------------------------------------------------------- операторы
+def invite_key(code: str) -> str:
+    """Ключ приглашения в операторы: знает только владелец, подделать без секрета сервера нельзя."""
+    secret = (os.environ.get("INVITE_SECRET") or os.environ.get("BOT_KEY") or "smartqueue").encode()
+    return hmac.new(secret, code.encode(), hashlib.sha256).hexdigest()[:12]
+
+
+@router.get("/queues/{code}/operators", tags=["бизнес-очередь"])
+def operators(code: str, user: User = Depends(current_user), s: MemoryStore = Depends(store)) -> dict:
+    """Операторы бизнес-очереди и ключ приглашения (только владельцу)."""
+    with s.tx():
+        q = s.queue(code)
+        if user.id not in q.staff:
+            raise Forbidden("Операторов видят владелец и операторы")
+        people = [
+            {
+                "name": getattr(s.user(uid), "name", None) or "Оператор",
+                "role": role.value,
+                "is_me": uid == user.id,
+            }
+            for uid, role in q.staff.items()
+        ]
+        owner = q.staff[user.id].value == "owner"
+        return {"operators": people, "invite": invite_key(q.code.value) if owner else None}
+
+
+@router.post("/queues/{code}/operators", status_code=201, tags=["бизнес-очередь"])
+def become_operator(
+    code: str, body: OperatorIn, user: User = Depends(current_user), s: MemoryStore = Depends(store)
+) -> dict:
+    """Стать оператором по приглашению владельца."""
+    with s.tx():
+        q = s.queue(code)
+        if q.type is not QueueType.BUSINESS:
+            raise Conflict("Операторы есть только в бизнес-очереди")
+        if not hmac.compare_digest(body.invite, invite_key(q.code.value)):
+            raise Forbidden("Приглашение недействительно")
+        if user.id not in q.staff:
+            owner = next(uid for uid, r in q.staff.items() if r.value == "owner")
+            q.add_staff(user.id, owner)
+            s.sync(q)
+        return queue_view(s, q, user)
 
 
 # ---------------------------------------------------------------- уведомления

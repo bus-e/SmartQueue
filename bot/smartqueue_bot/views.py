@@ -5,15 +5,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from html import escape
 
 Button = tuple[str, str]
 Keyboard = list[list[Button]]
-
-
-def ordinal(n: int) -> str:
-    return f"{n}-й"
 
 
 def people(n: int) -> str:
@@ -28,12 +25,9 @@ def _due(iso: str | None, now: datetime) -> bool:
     return bool(iso) and datetime.fromisoformat(iso) <= now  # type: ignore[arg-type]
 
 
-def wait_hint(me: dict) -> str:
-    eta = me.get("eta_minutes")
-    return f"\nПримерно {eta} мин." if eta else ""
-
-
 ORDINAL = {
+    1: "первый",
+    2: "второй",
     3: "третий",
     4: "четвёртый",
     5: "пятый",
@@ -43,83 +37,104 @@ ORDINAL = {
     9: "девятый",
     10: "десятый",
 }
+FEW = {1: "один", 2: "двое", 3: "трое", 4: "четверо", 5: "пятеро"}
+
+# что нарисовать на карточке:
+#   ("num", цифры, заголовок, пояснение, состояние) — номер из точек;
+#   ("ring", минуты, заголовок) — «первый молчит»;
+#   ("qr", код) — QR и код новой очереди
+Picture = tuple[str, ...]
+Card = tuple[Picture, str, Keyboard]
+
+STAFF_CREATED = "Готово, ты оператор. Повесь QR у стойки — пульт в кнопках ниже."
+REGULAR_CREATED = (
+    "Готово! Повесь QR у двери — по нему встают в очередь. "
+    "Ты первый: зайди, а когда выйдешь — нажми «Следующий»."
+)
 
 
-def card(queue: dict, me: dict | None, now: datetime | None = None) -> tuple[str, Keyboard]:
-    """Подпись к картинке-карточке и кнопки — как в макете бота."""
+def _room(title: str) -> str:
+    """«Очередь к 304 ауд.» → « 304» — для «Подходи к двери 304»."""
+    m = re.search(r"\d{2,4}", title)
+    return f" {m.group()}" if m else ""
+
+
+def _minutes_since(iso: str, now: datetime) -> int:
+    """Сколько минут первый молчит: 10 минут до take_over_at и сколько прошло после."""
+    return 10 + max(0, int((now - datetime.fromisoformat(iso)).total_seconds() // 60))
+
+
+def card(queue: dict, me: dict | None, now: datetime | None = None, created: bool = False) -> Card:
+    """Карточка очереди по макету бота: картинка, подпись под ней и кнопки."""
     now = now or datetime.now(timezone.utc)
-    code, title = queue["code"], escape(queue["title"])
-    head = f"<b>{title}</b> · <code>{code}</code>"
+    code, raw = queue["code"], queue["title"]
+    title = escape(raw)
+    head = title if title.endswith((".", "!", "?")) else title + "."  # «Очередь к 304 ауд.» без второй точки
+    waiting = queue.get("waiting", 0)
 
     if queue["status"] == "closed":
-        return f"{head}\n\nОчередь завершена.", []
+        return ("num", "--", "Очередь завершена", raw, "closed"), f"{head} Очередь завершена.", []
 
     if queue.get("role") in ("owner", "operator"):
-        text = f"{head}\n\nТы оператор. В очереди — {people(queue['waiting'])}. Пульт — в кнопках ниже."
+        text = STAFF_CREATED if created else f"{head} В очереди — {people(waiting)}. Пульт — в кнопках ниже."
         kb: Keyboard = [
             [("Вызвать следующего", f"c:{code}")],
-            [("+ Вручную", f"m:{code}"), ("Кто в очереди", f"w:{code}")],
+            [("+ Вручную", f"m:{code}"), ("Операторы", f"o:{code}")],
+            [("Закрыть очередь", f"x:{code}")]
+            if queue["role"] == "owner"
+            else [("Кто в очереди", f"w:{code}")],
         ]
-        if queue["role"] == "owner":
-            kb.append([("Закрыть очередь", f"x:{code}")])
-        else:
-            kb.append([("Обновить", f"r:{code}")])
-        return text, kb
+        return ("qr", code), text, kb
 
     if me is None:
-        text = f"{head}\n\nВ очереди — {people(queue['waiting'])}. Встанешь?"
-        return text, [[("Встать в очередь", f"j:{code}")]]
+        pic: Picture = (
+            "num",
+            f"{waiting % 100:02d}",
+            "Встанешь?",
+            f"{raw} · в очереди {people(waiting)}",
+            "wait",
+        )
+        return pic, f"{head} В очереди — {people(waiting)}.", [[("Встать в очередь", f"j:{code}")]]
 
-    eid, pos = me["id"], me["position"]
+    eid, pos = me["id"], me["position"] or 1
     kb = [[("Кто в очереди", f"w:{code}"), ("Обновить", f"r:{code}")], [("Выйти", f"l:{eid}")]]
-    if me["status"] == "called":
-        text = f"{head}\n\n🔔 <b>Тебя вызывают.</b> Подходи."
-    elif pos == 1 and me.get("can_next"):
-        text = f"{head}\n\n<b>Твоя очередь.</b> Зайди. Когда выйдешь — нажми «Следующий»."
-        kb = [[("Следующий", f"n:{eid}")], [("Кто в очереди", f"w:{code}"), ("Выйти", f"l:{eid}")]]
-    elif pos == 1:
-        text = f"{head}\n\n<b>Ты первый.</b> Тебя скоро вызовут."
-    else:
-        ahead = me["ahead"]
-        text = f"{head}\n\nТы <b>{ordinal(pos)}</b>. Перед тобой — {people(ahead)}.{wait_hint(me)}"
-        if queue.get("now_serving"):
-            text += f"\nСейчас у двери: {escape(queue['now_serving'])}."
-        if pos == 2:
-            text += "\nПодходи к двери."
-        else:
-            text += f"\nНапишу, когда перед тобой останется {people(queue.get('notify_before') or 1)}."
-        if _due(me.get("take_over_at"), now):
-            text += (
-                "\n\nПервый не нажимает «Следующий» больше 10 минут. Если он уже прошёл — забери управление."
-            )
-            kb.insert(0, [("Забрать управление", f"t:{me['first_id']}"), ("Подождать", f"r:{code}")])
-    return text, kb
 
-
-def picture(queue: dict, me: dict | None, now: datetime | None = None) -> tuple[str, str, str, str]:
-    """Что нарисовать на карточке: цифры, заголовок, пояснение, состояние (цвет)."""
-    now = now or datetime.now(timezone.utc)
-    title, waiting = queue["title"], queue.get("waiting", 0)
-    if queue["status"] == "closed":
-        return "--", "Очередь завершена", title, "closed"
-    if queue.get("role") in ("owner", "operator"):
-        return f"{waiting:02d}", "Пульт оператора", f"{title} · в очереди {people(waiting)}", "operator"
-    if me is None:
-        return f"{waiting:02d}", "Встанешь?", f"{title} · в очереди {people(waiting)}", "wait"
-    pos = me["position"] or 1
     if me["status"] == "called":
-        return f"{me.get('number', pos) % 100:02d}", "Тебя вызывают", f"{title} · подходи", "next"
+        pic = ("num", f"{me.get('number', pos) % 100:02d}", "Тебя вызывают", "подходи", "next")
+        return pic, f"{head} Тебя вызывают — подходи.", kb
+
     if pos == 1 and me.get("can_next"):
-        return "01", "Твоя очередь", "ты управляешь", "lead"
+        kb = [[("Следующий", f"n:{eid}")], [("Кто в очереди", f"w:{code}"), ("Выйти", f"l:{eid}")]]
+        if created:
+            return ("qr", code), REGULAR_CREATED, kb
+        return (
+            ("num", "01", "Твоя очередь", "ты управляешь", "lead"),
+            "Зайди. Когда выйдешь — нажми «Следующий».",
+            kb,
+        )
+
     if pos == 1:
-        return "01", "Ты первый", f"{title} · скоро вызовут", "lead"
-    if _due(me.get("take_over_at"), now):
-        return f"{pos:02d}", "Первый молчит 10 минут", "если он уже прошёл — забери управление", "next"
+        return ("num", "01", "Ты первый", "скоро вызовут", "lead"), f"{head} Тебя вызовут следующим.", kb
+
+    take = me.get("take_over_at")
+    if take and _due(take, now):
+        first = queue.get("now_serving") or "Первый"
+        pic = ("ring", str(_minutes_since(take, now)), f"{first} молчит\n{_minutes_since(take, now)} минут")
+        kb = [[("Забрать управление", f"t:{me['first_id']}"), ("Подождать", f"r:{code}")]]
+        return pic, "Если он уже прошёл — забери управление.", kb
+
     if pos == 2:
-        return "02", "Ты следующий", f"{title} · подходи к двери", "next"
-    eta = f" · примерно {me['eta_minutes']} мин" if me.get("eta_minutes") else ""
-    name = ORDINAL.get(pos, f"{pos}-й")
-    return f"{pos % 100:02d}", f"Ты {name}", f"{title} · перед тобой {people(me['ahead'])}{eta}", "wait"
+        where = f"к двери{_room(raw)}" if queue.get("type", "regular") == "regular" else "к стойке"
+        return ("num", "02", "Ты следующий", "", "next"), f"Подходи {where}.", kb
+
+    if queue.get("now_serving") and queue.get("then"):
+        sub = f"у двери {queue['now_serving']},\nпотом {queue['then']}"
+    else:
+        sub = f"перед тобой {people(me['ahead'])}"
+    n = queue.get("notify_before") or 1
+    text = f"{head} Напишу, когда перед тобой останется {FEW.get(n, people(n))}."
+    pic = ("num", f"{pos % 100:02d}", f"Ты {ORDINAL.get(pos, f'{pos}-й')}", sub, "wait")
+    return pic, text, kb
 
 
 def who(queue: dict, entries: list[dict]) -> str:
@@ -162,8 +177,30 @@ HELP = (
     "• Твои очереди и отзыв — тоже кнопками внизу."
 )
 JOIN_ASK = "Пришли код очереди — 6 символов, он написан на двери рядом с QR. Например: <code>K7M2QX</code>"
-NOTIFY_ASK = "За сколько человек до очереди предупреждать участников?"
-NOTIFY_KB: Keyboard = [[(str(n), f"nb:{n}") for n in (1, 2, 3, 5)]]
+TITLE_ASK = "Как назвать очередь?"
+TYPE_KB: Keyboard = [[("Обычная", "nt:regular"), ("Бизнес", "nt:business")]]
+
+
+def type_chosen(kind: str) -> Keyboard:
+    """Кнопки вида очереди после выбора: выбранная с галочкой, как в макете."""
+    return [
+        [
+            (t + (" ✓" if v == kind else ""), "ok:" if v == kind else "ok:-")
+            for t, v in (("Обычная", "regular"), ("Бизнес", "business"))
+        ]
+    ]
+
+
+def operators_text(queue: dict, info: dict, link: str | None) -> str:
+    lines = [f"<b>{escape(queue['title'])}</b> · операторы:"]
+    for o in info["operators"]:
+        role = " — владелец" if o["role"] == "owner" else ""
+        lines.append(f"• {escape(o['name'])}{role}{' (ты)' if o.get('is_me') else ''}")
+    if link:
+        lines.append(f"\nЧтобы добавить оператора, перешли ему ссылку:\n{link}")
+    return "\n".join(lines)
+
+
 MANUAL_ASK = "Как записать человека? Пришли имя, например «Мария Петровна»."
 
 FEEDBACK_ASK = "Как тебе SmartQueue? Оцени от 1 до 5."

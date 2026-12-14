@@ -37,6 +37,9 @@ class Callback:
     async def edit_message_text(self, text, parse_mode=None, reply_markup=None):
         self.edits.append((text, reply_markup))
 
+    async def edit_message_reply_markup(self, reply_markup=None):
+        self.edits.append((None, reply_markup))
+
     async def edit_message_media(self, media, reply_markup=None):
         assert media.media  # картинка-карточка
         self.edits.append((media.caption, reply_markup))
@@ -81,15 +84,10 @@ def test_create_join_next_leave(monkeypatch):
             SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb),
             ctx(app, data=egor_data),
         )
-        assert buttons(cb.edits[0][1]) == ["nb:1", "nb:2", "nb:3", "nb:5"]  # за сколько человек предупреждать
-        cb = Callback("nb:3")
-        await bot.button(
-            SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb),
-            ctx(app, data=egor_data),
-        )
-        code = cb.edits[0][0].split("<code>")[1][:6]
-        assert (await api.queue(code, 1, "Егор"))["notify_before"] == 3
-        assert "Твоя очередь" in cb.edits[-1][0]
+        assert cb.edits[0][1].inline_keyboard[0][0].text == "Обычная ✓"  # выбор отмечен, как в макете
+        caption, kb = egor_chat.sent[-1]  # карточка с QR и пультом первого
+        assert "Повесь QR" in caption and buttons(kb)[0].startswith("n:")
+        code = (await api.my_queues(1, "Егор"))[0]["code"]
 
         # Анна переходит по ссылке из QR: /start CODE
         anna, anna_chat = user(2, "Анна"), Chat()
@@ -98,10 +96,10 @@ def test_create_join_next_leave(monkeypatch):
             ctx(app, [code]),
         )
         text, markup = anna_chat.sent[-1]
-        assert "Ты <b>2-й</b>" in text and any(d.startswith("l:") for d in buttons(markup))
+        assert text == "Подходи к двери." and any(d.startswith("l:") for d in buttons(markup))
 
         # Егор нажимает «Следующий» — Анна становится первой
-        next_btn = next(d for d in buttons(cb.edits[-1][1]) if d.startswith("n:"))
+        next_btn = next(d for d in buttons(kb) if d.startswith("n:"))
         cb2 = Callback(next_btn)
         await bot.button(
             SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb2), ctx(app)
@@ -196,7 +194,36 @@ def test_operator_adds_person_manually(monkeypatch):
         )
         names = [e["name"] for e in await api.entries(q["code"], 1, "Егор")]
         assert names == ["Мария Петровна"]
-        assert "Ты оператор" in chat.sent[-1][0]  # карточка пульта
+        assert "Пульт" in chat.sent[-1][0]  # карточка пульта
+        await api.close()
+
+    asyncio.run(scenario())
+
+
+def test_operator_invite_link(monkeypatch):
+    server, api, app = setup(monkeypatch)
+    monkeypatch.setenv("BOT_USERNAME", "sq_test_bot")
+
+    async def scenario():
+        egor, chat = user(1, "Егор"), Chat()
+        q = await api.create("Кофейня", "business", 1, "Егор")
+        await bot.button(
+            SimpleNamespace(
+                effective_user=egor, effective_chat=chat, callback_query=Callback(f"o:{q['code']}")
+            ),
+            ctx(app),
+        )
+        text = chat.sent[-1][0]
+        assert "Егор — владелец" in text and "https://t.me/sq_test_bot?start=op_" in text
+        start = text.split("start=")[1].strip()
+
+        olga, olga_chat = user(2, "Ольга"), Chat()
+        await bot.start(
+            SimpleNamespace(effective_user=olga, effective_chat=olga_chat, callback_query=None),
+            ctx(app, [start]),
+        )
+        assert "Пульт" in olga_chat.sent[-1][0]
+        assert [x["role"] for x in await api.my_queues(2, "Ольга")] == ["operator"]
         await api.close()
 
     asyncio.run(scenario())

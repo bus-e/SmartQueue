@@ -52,6 +52,12 @@ class Api:
         body = {"title": title, "type": type, "source": "bot", "notify_before": notify_before}
         return await self._call("POST", "/queues", tg_id, name, body)
 
+    async def operators(self, code: str, tg_id: int, name: str) -> dict:
+        return await self._call("GET", f"/queues/{code}/operators", tg_id, name)
+
+    async def become_operator(self, code: str, invite: str, tg_id: int, name: str) -> dict:
+        return await self._call("POST", f"/queues/{code}/operators", tg_id, name, {"invite": invite})
+
     async def add_manual(self, code: str, person: str, tg_id: int, name: str) -> dict:
         """Оператор записывает человека без смартфона."""
         return await self._call(
