@@ -142,6 +142,7 @@ def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
         "now_serving": _name(s, first) if first and q.type is QueueType.REGULAR else None,
         "then": _name(s, w[1]) if len(w) > 1 and q.type is QueueType.REGULAR else None,
         "now_called": _last_called(q),
+        "served": sum(1 for e in q.entries if e.status is EntryStatus.SERVED),
         "avg_minutes": round(avg, 1) if avg is not None else None,
     }
     if user:
@@ -250,10 +251,11 @@ def join(
 
 @router.get("/queues/{code}/entries", tags=["записи"])
 def entries(code: str, user: User = Depends(current_user), s: MemoryStore = Depends(store)) -> list[dict]:
-    """Кто в очереди: ждущие и вызванные по порядку. Имена видят управляющие и сам участник."""
+    """Кто в очереди: ждущие и вызванные по порядку. Имена видят управляющие и участники этой очереди."""
     with s.tx():
         q = s.queue(code)
-        show = _is_manager(q, user)
+        # имена видят управляющие и сами участники очереди — как в макете «Кто в очереди»
+        show = _is_manager(q, user) or q.active_entry(user.id) is not None
         called = [e for e in q.entries if e.status is EntryStatus.CALLED]
         return [entry_view(s, q, e, user, show) for e in called + q.waiting()]
 
@@ -331,7 +333,10 @@ def operators(code: str, user: User = Depends(current_user), s: MemoryStore = De
             for uid, role in q.staff.items()
         ]
         owner = q.staff[user.id].value == "owner"
-        return {"operators": people, "invite": invite_key(q.code.value) if owner else None}
+        invite = invite_key(q.code.value) if owner else None
+        bot = os.environ.get("BOT_USERNAME", "")
+        link = f"https://t.me/{bot}?start=op_{q.code.value}_{invite}" if invite and bot else None
+        return {"operators": people, "invite": invite, "invite_link": link}
 
 
 @router.post("/queues/{code}/operators", status_code=201, tags=["бизнес-очередь"])

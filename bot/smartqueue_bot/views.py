@@ -203,7 +203,7 @@ def card(
 
 
 def who(queue: dict, entries: list[dict]) -> str:
-    """Список очереди. Имена других видят только управляющие — остальным «участник»."""
+    """Список очереди. Имена видят управляющие и участники; если имени нет — «участник»."""
     lines = [f"<b>{escape(queue['title'])}</b> · кто в очереди:"]
     for e in entries:
         name = escape(e["name"]) if e.get("name") else "участник"
