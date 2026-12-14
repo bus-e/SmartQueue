@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.store import MemoryStore
 from smartqueue_bot.client import Api, ApiError
-from smartqueue_bot.views import card, people, who
+from smartqueue_bot.picture import render
+from smartqueue_bot.views import card, people, picture, who
 
 NOW = datetime(2026, 11, 26, 10, 0, tzinfo=timezone.utc)
 Q = {"code": "K7M2QX", "title": "Очередь к 304 ауд.", "status": "open", "waiting": 4, "now_serving": "Максим"}
@@ -37,12 +38,13 @@ def test_people_forms():
 def test_card_waiting():
     text, kb = card(Q, entry(), NOW)
     assert "Ты <b>3-й</b>" in text and "Перед тобой — 2 человека" in text and "Максим" in text
-    assert kb[-1] == [("Выйти из очереди", "l:7")]
+    assert kb == [[("Кто в очереди", "w:K7M2QX"), ("Обновить", "r:K7M2QX")], [("Выйти", "l:7")]]
 
 
 def test_card_first_has_next_button():
     text, kb = card(Q, entry(position=1, ahead=0, can_next=True), NOW)
     assert "Твоя очередь" in text and kb[0] == [("Следующий", "n:7")]
+    assert ("Выйти", "l:7") in kb[1]
 
 
 def test_take_over_button_only_after_ten_minutes():
@@ -51,12 +53,13 @@ def test_take_over_button_only_after_ten_minutes():
     assert all("t:" not in d for row in kb for _, d in row)
     due = (NOW - timedelta(seconds=1)).isoformat()
     text, kb = card(Q, entry(position=2, ahead=1, take_over_at=due, first_id=5), NOW)
-    assert kb[0] == [("Забрать управление", "t:5")] and "больше 10 минут" in text
+    assert kb[0] == [("Забрать управление", "t:5"), ("Подождать", "r:K7M2QX")] and "больше 10 минут" in text
 
 
 def test_card_operator_and_closed():
     _, kb = card(Q | {"role": "owner"}, None, NOW)
     assert kb[0] == [("Вызвать следующего", "c:K7M2QX")] and kb[-1] == [("Закрыть очередь", "x:K7M2QX")]
+    assert ("+ Вручную", "m:K7M2QX") in kb[1]
     text, kb = card(Q | {"status": "closed"}, None, NOW)
     assert "завершена" in text and kb == []
 
@@ -64,6 +67,20 @@ def test_card_operator_and_closed():
 def test_card_not_joined_and_escaping():
     text, kb = card(Q | {"title": "<b>Зачёт</b>"}, None, NOW)
     assert "&lt;b&gt;Зачёт" in text and kb == [[("Встать в очередь", "j:K7M2QX")]]
+
+
+def test_picture_states_like_mockup():
+    """Карточка-картинка: цифры, заголовок и цвет состояния, как в макете."""
+    assert picture(Q, entry(), NOW)[:2] == ("03", "Ты третий") and picture(Q, entry(), NOW)[3] == "wait"
+    assert picture(Q, entry(position=2, ahead=1), NOW)[1:4:2] == ("Ты следующий", "next")
+    assert picture(Q, entry(position=1, ahead=0, can_next=True), NOW)[1::2] == ("Твоя очередь", "lead")
+    assert picture(Q, entry(status="called", number=14), NOW)[:2] == ("14", "Тебя вызывают")
+    assert picture(Q | {"role": "owner"}, None, NOW)[3] == "operator"
+    assert picture(Q | {"status": "closed"}, None, NOW)[3] == "closed"
+    png = render(*picture(Q, entry(), NOW), now=NOW)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000
+    night = render(*picture(Q, entry(), NOW), now=NOW.replace(hour=20))
+    assert night != png  # вечером — тёмная тема
 
 
 def test_who_hides_other_names():

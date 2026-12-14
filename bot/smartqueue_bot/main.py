@@ -1,7 +1,8 @@
 """Telegram-бот SmartQueue.
 
 Вход по ссылке из QR: t.me/<бот>?start=K7M2QX → /start K7M2QX. Код можно прислать и просто текстом.
-Карточка очереди — одно сообщение: кнопки его обновляют, а не присылают новые.
+Карточка очереди — картинка с номером из точек и кнопки под ней (как в макете); кнопки обновляют
+ту же карточку, а не присылают новую. Главное меню — кнопки внизу экрана, команды не нужны.
 
 Отзыв: /feedback (или ссылка t.me/<бот>?start=feedback со страницы очереди) → оценка 1–5 → текст или /skip.
 
@@ -17,8 +18,16 @@ import logging
 import os
 import re
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, User
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    ReplyKeyboardMarkup,
+    Update,
+    User,
+)
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -30,14 +39,26 @@ from telegram.ext import (
 
 from smartqueue_bot import sender
 from smartqueue_bot.client import Api, ApiError
+from smartqueue_bot.picture import render
 from smartqueue_bot.views import (
     FEEDBACK_ASK,
     FEEDBACK_KB,
+    FEEDBACK_SKIP_KB,
     FEEDBACK_THANKS,
     HELP,
+    JOIN_ASK,
+    MANUAL_ASK,
+    MENU,
+    MENU_FEEDBACK,
+    MENU_JOIN,
+    MENU_MY,
+    MENU_NEW,
+    NOTIFY_ASK,
+    NOTIFY_KB,
     Keyboard,
     card,
     feedback_text_ask,
+    picture,
     remove_buttons,
     who,
 )
@@ -83,15 +104,27 @@ async def show(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: 
         q = await a.queue(code, tg_id, name)
         q.update(next((x for x in await a.my_queues(tg_id, name) if x["code"] == q["code"]), {}))
         me = await a.me(code, tg_id, name)
-        text, kb = card(q, me)
     except ApiError as e:
-        text, kb = f"⚠️ {e.message}", []
+        if update.callback_query:
+            await update.callback_query.answer(e.message, show_alert=True)
+        else:
+            await say(update, f"⚠️ {e.message}")
+        return
+    text, kb = card(q, me)
+    png = render(*picture(q, me))
     if update.callback_query:
-        await update.callback_query.edit_message_text(
-            text, parse_mode=ParseMode.HTML, reply_markup=markup(kb)
-        )
-    else:
-        await say(update, text, kb)
+        try:
+            await update.callback_query.edit_message_media(
+                InputMediaPhoto(png, caption=text, parse_mode=ParseMode.HTML), reply_markup=markup(kb)
+            )
+            return
+        except BadRequest as e:
+            if "not modified" in str(e):
+                return
+            # прежнее сообщение было текстом — присылаем карточку заново
+    chat = update.effective_chat
+    assert chat is not None
+    await chat.send_photo(png, caption=text, parse_mode=ParseMode.HTML, reply_markup=markup(kb))
 
 
 # ---------------------------------------------------------------- команды
@@ -101,7 +134,15 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     elif ctx.args and ctx.args[0] == "feedback":
         await feedback(update, ctx)
     else:
-        await say(update, HELP)
+        await menu(update, HELP)
+
+
+async def menu(update: Update, text: str) -> None:
+    """Сообщение с главным меню кнопками внизу экрана."""
+    chat = update.effective_chat
+    assert chat is not None
+    kb = ReplyKeyboardMarkup(MENU, resize_keyboard=True, is_persistent=True)
+    await chat.send_message(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
 
 async def new(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
@@ -150,8 +191,27 @@ async def my(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def text(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     msg = update.message.text if update.message and update.message.text else ""
     st = state(ctx)
-    if st.get("await") == "feedback":
+    if msg == MENU_JOIN:
+        st["await"] = None
+        await say(update, JOIN_ASK)
+    elif msg == MENU_NEW:
+        await new(update, ctx)
+    elif msg == MENU_MY:
+        st["await"] = None
+        await my(update, ctx)
+    elif msg == MENU_FEEDBACK:
+        await feedback(update, ctx)
+    elif st.get("await") == "feedback":
         await send_feedback(update, ctx, msg)
+    elif st.get("await") == "manual":
+        st["await"] = None
+        tg_id, name = ident(update)
+        try:
+            await api(ctx).add_manual(st["code"], msg.strip()[:50], tg_id, name)
+        except ApiError as e:
+            await say(update, f"⚠️ {e.message}")
+            return
+        await show(update, ctx, st["code"])
     elif st.get("await") == "title":
         st["await"], st["title"] = None, msg.strip()[:50]
         kb = [[("Обычная", "nt:regular"), ("Бизнес", "nt:business")]]
@@ -163,7 +223,7 @@ async def text(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     elif m := CODE.match(msg):
         await show(update, ctx, m.group(1).upper(), join=True)
     else:
-        await say(update, HELP)
+        await menu(update, HELP)
 
 
 # ---------------------------------------------------------------- кнопки
@@ -175,7 +235,15 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     a = api(ctx)
     try:
         if action == "nt":
-            q = await a.create(state(ctx).get("title") or "Очередь", arg, tg_id, name)
+            state(ctx)["type"] = arg
+            await cq.answer()
+            await cq.edit_message_text(NOTIFY_ASK, reply_markup=markup(NOTIFY_KB))
+            return
+        if action == "nb":
+            st = state(ctx)
+            q = await a.create(
+                st.get("title") or "Очередь", st.get("type") or "regular", tg_id, name, int(arg)
+            )
             await cq.answer("Очередь создана")
             await cq.edit_message_text(
                 f"Готово. Код очереди: <code>{q['code']}</code>", parse_mode=ParseMode.HTML
@@ -187,7 +255,21 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             st = state(ctx)
             st["rating"], st["await"] = max(1, min(5, int(arg))), "feedback"
             await cq.answer()
-            await cq.edit_message_text(feedback_text_ask(st["rating"]), parse_mode=ParseMode.HTML)
+            await cq.edit_message_text(
+                feedback_text_ask(st["rating"]),
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup(FEEDBACK_SKIP_KB),
+            )
+            return
+        if action == "fs":
+            await cq.answer()
+            await send_feedback(update, ctx, "")
+            return
+        if action == "m":
+            st = state(ctx)
+            st["await"], st["code"] = "manual", arg
+            await cq.answer()
+            await say(update, MANUAL_ASK)
             return
         if action == "w":
             q = await a.queue(arg, tg_id, name)

@@ -23,8 +23,8 @@ class Chat:
     async def send_message(self, text, parse_mode=None, reply_markup=None):
         self.sent.append((text, reply_markup))
 
-    async def send_photo(self, photo, caption=None, parse_mode=None):
-        self.sent.append((caption, photo[:8]))
+    async def send_photo(self, photo, caption=None, parse_mode=None, reply_markup=None):
+        self.sent.append((caption, reply_markup))
 
 
 class Callback:
@@ -36,6 +36,10 @@ class Callback:
 
     async def edit_message_text(self, text, parse_mode=None, reply_markup=None):
         self.edits.append((text, reply_markup))
+
+    async def edit_message_media(self, media, reply_markup=None):
+        assert media.media  # картинка-карточка
+        self.edits.append((media.caption, reply_markup))
 
 
 def user(uid, name):
@@ -77,7 +81,14 @@ def test_create_join_next_leave(monkeypatch):
             SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb),
             ctx(app, data=egor_data),
         )
+        assert buttons(cb.edits[0][1]) == ["nb:1", "nb:2", "nb:3", "nb:5"]  # за сколько человек предупреждать
+        cb = Callback("nb:3")
+        await bot.button(
+            SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb),
+            ctx(app, data=egor_data),
+        )
         code = cb.edits[0][0].split("<code>")[1][:6]
+        assert (await api.queue(code, 1, "Егор"))["notify_before"] == 3
         assert "Твоя очередь" in cb.edits[-1][0]
 
         # Анна переходит по ссылке из QR: /start CODE
@@ -119,7 +130,10 @@ def test_plain_code_and_errors(monkeypatch):
         await bot.text(SimpleNamespace(**vars(u), message=SimpleNamespace(text="K7M2QX")), ctx(app))
         assert "не найдена" in chat.sent[-1][0]  # такой очереди нет — понятный текст
         await bot.text(SimpleNamespace(**vars(u), message=SimpleNamespace(text="привет")), ctx(app))
-        assert "QR" in chat.sent[-1][0]  # непонятный текст — подсказка
+        assert "QR" in chat.sent[-1][0]  # непонятный текст — подсказка и меню кнопками
+        assert chat.sent[-1][1].keyboard[0][0].text == "Встать по коду"
+        await bot.text(SimpleNamespace(**vars(u), message=SimpleNamespace(text="Встать по коду")), ctx(app))
+        assert "6 символов" in chat.sent[-1][0]
         await api.close()
 
     asyncio.run(scenario())
@@ -149,7 +163,10 @@ def test_feedback_rating_and_text(monkeypatch):
         await bot.button(
             SimpleNamespace(effective_user=anna, effective_chat=chat, callback_query=cb), ctx(app, data=data)
         )
-        await bot.skip(upd, ctx(app, data=data))
+        await bot.button(
+            SimpleNamespace(effective_user=anna, effective_chat=chat, callback_query=Callback("fs:")),
+            ctx(app, data=data),
+        )
         assert chat.sent[-1][0].startswith("Спасибо")
         await api.close()
 
@@ -159,3 +176,27 @@ def test_feedback_rating_and_text(monkeypatch):
         (4, "Удобно, но хочу видеть время ожидания", "bot"),
         (5, "", "bot"),
     ]
+
+
+def test_operator_adds_person_manually(monkeypatch):
+    server, api, app = setup(monkeypatch)
+
+    async def scenario():
+        egor, chat, data = user(1, "Егор"), Chat(), {}
+        q = await api.create("Кофейня", "business", 1, "Егор")
+        cb = Callback(f"m:{q['code']}")
+        await bot.button(
+            SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=cb), ctx(app, data=data)
+        )
+        assert "имя" in chat.sent[-1][0]
+        msg = SimpleNamespace(text="Мария Петровна")
+        await bot.text(
+            SimpleNamespace(effective_user=egor, effective_chat=chat, message=msg, callback_query=None),
+            ctx(app, data=data),
+        )
+        names = [e["name"] for e in await api.entries(q["code"], 1, "Егор")]
+        assert names == ["Мария Петровна"]
+        assert "Ты оператор" in chat.sent[-1][0]  # карточка пульта
+        await api.close()
+
+    asyncio.run(scenario())

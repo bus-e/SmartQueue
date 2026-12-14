@@ -48,9 +48,14 @@ class Api:
     async def queue(self, code: str, tg_id: int, name: str) -> dict:
         return await self._call("GET", f"/queues/{code}", tg_id, name)
 
-    async def create(self, title: str, type: str, tg_id: int, name: str) -> dict:
+    async def create(self, title: str, type: str, tg_id: int, name: str, notify_before: int = 2) -> dict:
+        body = {"title": title, "type": type, "source": "bot", "notify_before": notify_before}
+        return await self._call("POST", "/queues", tg_id, name, body)
+
+    async def add_manual(self, code: str, person: str, tg_id: int, name: str) -> dict:
+        """Оператор записывает человека без смартфона."""
         return await self._call(
-            "POST", "/queues", tg_id, name, {"title": title, "type": type, "source": "bot"}
+            "POST", f"/queues/{code}/entries", tg_id, name, {"source": "bot", "name": person}
         )
 
     async def close_queue(self, code: str, tg_id: int, name: str) -> dict:
