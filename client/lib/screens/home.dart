@@ -85,6 +85,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   child: const Text('Создать очередь'),
                 ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () => Navigator.pushNamed(context, '/feedback'),
+                  child: const Text('Оставить отзыв'),
+                ),
                 if (_mine.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   const Text('Мои очереди', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),

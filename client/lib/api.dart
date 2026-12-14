@@ -125,6 +125,14 @@ class ApiClient {
     _read(await _http.post(_uri('/me/push'), headers: _headers, body: jsonEncode({'subscription': subscription})));
   }
 
+  /// Отзыв о сервисе: оценка 1–5 и текст. Без токена сначала входим гостем.
+  Future<void> feedback(int rating, String text, {String name = 'Гость'}) async {
+    if (guestToken == null) await guest(name);
+    final r = await _http.post(_uri('/feedback'),
+        headers: _headers, body: jsonEncode({'rating': rating, 'text': text.trim(), 'source': 'site'}));
+    _read(r);
+  }
+
   /// Картинка QR-кода очереди (png).
   Uri qrImage(String code) => _uri('/queues/$code/qr.png');
 
