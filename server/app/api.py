@@ -26,7 +26,7 @@ from app.domain.model import (
     QueueType,
     Source,
 )
-from app.store import MemoryStore, NotFound, User
+from app.store import Channel, MemoryStore, NotFound, Notification, User
 
 router = APIRouter(prefix="/api/v1")
 
@@ -59,6 +59,12 @@ def current_user(
         raise Unauthorized("Нужен вход: POST /api/v1/auth/guest")
 
 
+def bot_only(x_bot_key: Optional[str] = Header(None)) -> None:
+    """Служебные вызовы отправщика уведомлений в боте: только ключ бота, без пользователя."""
+    if not x_bot_key or x_bot_key != os.environ.get("BOT_KEY", ""):
+        raise Unauthorized("Неверный ключ бота")
+
+
 # ---------------------------------------------------------------- модели запросов
 class GuestIn(BaseModel):
     name: str = Field(min_length=1, max_length=50)
@@ -84,10 +90,30 @@ class EntryPatch(BaseModel):
     status: Literal["served", "left", "removed"]
 
 
+class NotificationPatch(BaseModel):
+    status: Literal["sent", "failed"]
+
+
+class PushIn(BaseModel):
+    subscription: str = Field(min_length=10, max_length=2000)  # PushSubscription браузера в JSON
+
+
 # ---------------------------------------------------------------- ответы
+def avg_minutes(q: Queue, last: int = 5) -> float | None:
+    """Среднее время на человека по последним проходам или вызовам; None — данных пока мало."""
+    marks = sorted(
+        t for e in q.entries for t in (e.served_at if q.type is QueueType.REGULAR else e.called_at,) if t
+    )
+    if len(marks) < 2:
+        return None
+    marks = marks[-(last + 1) :]
+    return (marks[-1] - marks[0]).total_seconds() / 60 / (len(marks) - 1)
+
+
 def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
     w = q.waiting()
     first = w[0] if w else None
+    avg = avg_minutes(q)
     view = {
         "code": q.code.value,
         "title": q.title,
@@ -96,6 +122,7 @@ def queue_view(s: MemoryStore, q: Queue, user: User | None = None) -> dict:
         "waiting": len(w),
         "notify_before": q.notify_before.value,
         "now_serving": _name(s, first) if first and q.type is QueueType.REGULAR else None,
+        "avg_minutes": round(avg, 1) if avg is not None else None,
     }
     if user:
         view["role"] = (
@@ -108,6 +135,7 @@ def entry_view(s: MemoryStore, q: Queue, e: Entry, user: User | None, show_names
     pos = q.position(e)
     mine = user is not None and e.participant == user.id
     take_at: datetime | None = q.take_over_at()
+    avg = avg_minutes(q) if pos else None
     return {
         "id": s.entry_id(q, e),
         "code": q.code.value,
@@ -115,6 +143,7 @@ def entry_view(s: MemoryStore, q: Queue, e: Entry, user: User | None, show_names
         "status": e.status.value,
         "position": pos,
         "ahead": pos - 1 if pos else None,
+        "eta_minutes": round(avg * (pos - 1)) if avg is not None and pos else None,
         "name": _name(s, e) if show_names or mine else None,
         "source": e.source.value,
         "joined_at": e.joined_at.isoformat(),
@@ -259,6 +288,73 @@ def call_next(code: str, user: User = Depends(current_user), s: MemoryStore = De
         return entry_view(s, q, e, user, True)
 
 
+# ---------------------------------------------------------------- уведомления
+TEXTS = {
+    "n_ahead": "Перед вами осталось {ahead}. Пора подходить к двери.",
+    "next": "Человек перед вами зашёл — вы следующий.",
+    "first": "Вы первый — заходите. Когда выйдете, нажмите «Следующий».",
+    "called": "Вас вызывают — подходите.",
+    "removed": "Вас убрали из очереди.",
+    "closed": "Очередь завершена.",
+}
+
+
+def people(n: int) -> str:
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} человека"
+    return f"{n} человек"
+
+
+def notification_view(s: MemoryStore, n: Notification) -> dict:
+    q = s.queue(n.code)
+    u = s.user(n.user_id)
+    return {
+        "id": n.id,
+        "code": n.code,
+        "title": q.title,
+        "type": n.notice.type.value,
+        "text": TEXTS[n.notice.type.value].format(ahead=people(q.notify_before.value)),
+        "entry_id": n.entry_id,
+        "telegram_id": u.telegram_id if u else None,
+        "created_at": n.created_at.isoformat(),
+        "attempts": n.attempts,
+    }
+
+
+@router.get("/notifications", tags=["уведомления"], dependencies=[Depends(bot_only)])
+def pending_notifications(channel: Channel = Channel.TELEGRAM, s: MemoryStore = Depends(store)) -> list[dict]:
+    """Неотправленные уведомления канала — для отправщика в боте. Отправку подтверждает PATCH."""
+    with s.tx():
+        return [notification_view(s, n) for n in s.pending(channel)]
+
+
+@router.patch("/notifications/{notification_id}", tags=["уведомления"], dependencies=[Depends(bot_only)])
+def mark_notification(notification_id: int, body: NotificationPatch, s: MemoryStore = Depends(store)) -> dict:
+    """sent — доставлено; failed — попытка не удалась. После трёх неудач уведомление больше не шлётся."""
+    with s.tx():
+        n = s.mark(notification_id, body.status == "sent")
+        return {"id": n.id, "status": n.status, "attempts": n.attempts}
+
+
+@router.get("/me/notifications", tags=["уведомления"])
+def my_notifications(user: User = Depends(current_user), s: MemoryStore = Depends(store)) -> list[dict]:
+    """Уведомления для сайта (без push): сайт показывает их и тем самым отмечает отправленными."""
+    with s.tx():
+        out = []
+        for n in s.pending(Channel.SITE, user.id):
+            out.append(notification_view(s, n))
+            s.mark(n.id, True)
+        return out
+
+
+@router.post("/me/push", status_code=201, tags=["уведомления"])
+def add_push(body: PushIn, user: User = Depends(current_user), s: MemoryStore = Depends(store)) -> dict:
+    """Сайт включил push-уведомления: следующие уведомления пользователя идут в браузер."""
+    with s.tx():
+        s.add_push(user, body.subscription)
+        return {"channel": Channel.PUSH.value}
+
+
 # ---------------------------------------------------------------- WebSocket
 @router.websocket("/ws/queues/{code}")
 async def queue_events(ws: WebSocket, code: str) -> None:
@@ -269,7 +365,7 @@ async def queue_events(ws: WebSocket, code: str) -> None:
     seen = -1
     try:
         while True:
-            with s.tx():
+            with s.read():
                 q = s.queue(code)
                 version, closed, waiting = (
                     s.version.get(q.code.value, 0),

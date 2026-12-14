@@ -12,10 +12,22 @@
 
 ## Технологии
 
-- сервер — Python, FastAPI
-- база — PostgreSQL
+- сервер — Python, FastAPI; хранение — PostgreSQL
+- Telegram-бот — python-telegram-bot
 - приложение и сайт — Flutter
+- уведомления — Telegram и push в браузере (Web Push)
 - запуск — Docker Compose
+
+## Что уже работает
+
+- встать в очередь по коду или QR через бота или сайт, без регистрации;
+- своё место и примерное время ожидания, обновление сразу после любого изменения (WebSocket);
+- «Следующий», передача управления через 10 минут, удаление не пришедшего, завершение очереди;
+- уведомления «пора подходить» и «вы первый» — в Telegram, push в браузере или на странице сайта;
+- страница очереди по QR (`/q/КОД`) с выбором: бот или сайт;
+- бизнес-очередь: вызов следующего, ручная запись (пульт на сайте — спринт 4).
+
+Документы проекта по контрольным точкам — в папке [docs](docs).
 
 ## Запуск
 
@@ -26,11 +38,19 @@ docker compose up --build
 
 Сервер: http://localhost:8080/api/v1/health
 API: http://localhost:8080/docs
+Страница очереди по QR: http://localhost:8080/q/КОД
+
+Бот: задать `TELEGRAM_BOT_TOKEN` и `BOT_USERNAME` в `.env`, запуск — `docker compose --profile bot up --build`.
+
+Рабочая версия в облаке с HTTPS и резервными копиями — [deploy/README.md](deploy/README.md).
 
 ## Тесты
 
 ```
 cd server
 pip install -r requirements-dev.txt
-pytest
+pytest                      # тесты хранения в PostgreSQL — с TEST_DATABASE_URL
 ```
+
+Бот — так же в папке `bot`. Тесты запускаются в GitHub Actions на каждый коммит и запрос на слияние;
+изменения попадают в `main` только после ревью.

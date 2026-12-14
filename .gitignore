@@ -11,3 +11,4 @@ client/pubspec.lock
 .DS_Store
 .mypy_cache/
 .ruff_cache/
+backups/

@@ -23,6 +23,9 @@ class Chat:
     async def send_message(self, text, parse_mode=None, reply_markup=None):
         self.sent.append((text, reply_markup))
 
+    async def send_photo(self, photo, caption=None, parse_mode=None):
+        self.sent.append((caption, photo[:8]))
+
 
 class Callback:
     def __init__(self, data):

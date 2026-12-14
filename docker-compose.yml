@@ -19,6 +19,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://smartqueue:${POSTGRES_PASSWORD:-smartqueue}@db:5432/smartqueue
       BOT_KEY: ${BOT_KEY:?задайте BOT_KEY в .env}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      BOT_USERNAME: ${BOT_USERNAME:-}
     depends_on:
       db:
         condition: service_healthy
