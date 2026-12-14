@@ -31,7 +31,7 @@ from app.domain.model import (
     Source,
     utcnow,
 )
-from app.store import Channel, MemoryStore, Notification, User, _hash
+from app.store import Activity, Channel, Feedback, MemoryStore, Notification, User, _hash
 
 KEEP_CLOSED = timedelta(hours=24)  # завершённые очереди ещё сутки отвечают «Очередь завершена»
 
@@ -296,3 +296,40 @@ class PgStore(MemoryStore):
             n.id,
         )
         return n
+
+    # ---------------------------------------------------------------- отзывы и статистика
+    def add_feedback(self, user: User, rating: int, text: str, source: Source) -> Feedback:
+        row = self._sql(
+            """INSERT INTO feedback (user_id, rating, text, source) VALUES (%s, %s, %s, %s)
+               RETURNING id, created_at""",
+            int(user.id),
+            rating,
+            text.strip(),
+            source.value,
+        )[0]
+        return Feedback(row["id"], user.id, rating, text.strip(), source, row["created_at"])
+
+    def activity(self) -> Activity:
+        """Вся история из базы, а не только открытые очереди в памяти."""
+        members = self._sql(
+            """SELECT source, status, joined_at, COALESCE(called_at, served_at) AS done_at
+               FROM queue_members"""
+        )
+        feedback = self._sql("SELECT * FROM feedback ORDER BY id")
+        return Activity(
+            users=self._sql("SELECT count(*) AS n FROM users")[0]["n"],
+            queues=[(r["created_at"], r["type"]) for r in self._sql("SELECT created_at, type FROM queues")],
+            members=[(m["source"], m["status"], m["joined_at"], m["done_at"]) for m in members],
+            notifications=[r["status"] for r in self._sql("SELECT status FROM notifications")],
+            feedback=[
+                Feedback(
+                    f["id"],
+                    str(f["user_id"]) if f["user_id"] is not None else None,
+                    f["rating"],
+                    f["text"],
+                    Source(f["source"]),
+                    f["created_at"],
+                )
+                for f in feedback
+            ],
+        )

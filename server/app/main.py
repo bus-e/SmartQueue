@@ -13,6 +13,7 @@ from app import push
 from app.api import Unauthorized, router
 from app.domain.model import Conflict, DomainError, Forbidden, QueueClosed, QueueCode
 from app.qr import router as qr_router
+from app.stats import router as stats_router
 from app.store import MemoryStore, NotFound
 
 # Ошибка правила -> HTTP-код. Остальные нарушения правил — 400.
@@ -41,6 +42,7 @@ def create_app(store: MemoryStore | None = None) -> FastAPI:
     app.state.store = store or default_store()
     app.include_router(router)
     app.include_router(qr_router)
+    app.include_router(stats_router)
     app.include_router(push.router)
     push.start(app.state.store)  # отправщик push-уведомлений сайта, если заданы ключи VAPID
 

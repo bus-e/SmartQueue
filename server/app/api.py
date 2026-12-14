@@ -98,6 +98,12 @@ class PushIn(BaseModel):
     subscription: str = Field(min_length=10, max_length=2000)  # PushSubscription браузера в JSON
 
 
+class FeedbackIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    text: str = Field("", max_length=1000)
+    source: Source = Source.SITE
+
+
 # ---------------------------------------------------------------- ответы
 def avg_minutes(q: Queue, last: int = 5) -> float | None:
     """Среднее время на человека по последним проходам или вызовам; None — данных пока мало."""
@@ -353,6 +359,17 @@ def add_push(body: PushIn, user: User = Depends(current_user), s: MemoryStore = 
     with s.tx():
         s.add_push(user, body.subscription)
         return {"channel": Channel.PUSH.value}
+
+
+# ---------------------------------------------------------------- отзывы
+@router.post("/feedback", status_code=201, tags=["отзывы"])
+def add_feedback(
+    body: FeedbackIn, user: User = Depends(current_user), s: MemoryStore = Depends(store)
+) -> dict:
+    """Отзыв о сервисе: оценка 1–5 и пара слов. Сводка отзывов — на странице /stats."""
+    with s.tx():
+        f = s.add_feedback(user, body.rating, body.text, body.source)
+    return {"id": f.id, "rating": f.rating, "text": f.text}
 
 
 # ---------------------------------------------------------------- WebSocket
