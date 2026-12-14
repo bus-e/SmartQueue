@@ -58,7 +58,8 @@ def test_take_over_card_only_after_ten_minutes():
     due = (NOW - timedelta(minutes=2)).isoformat()
     pic, text, kb = card(Q, entry(position=2, ahead=1, take_over_at=due, first_id=5), NOW)
     assert (
-        pic == ("ring", "12", "Максим молчит\n12 минут") and text == "Если он уже прошёл — забери управление."
+        pic == ("ring", "12", "Максим молчит\n12 минут")
+        and text == "Если первый уже прошёл — забери управление."
     )
     assert kb == [[("Забрать управление", "t:5"), ("Подождать", "r:K7M2QX")]]
 

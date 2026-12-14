@@ -67,8 +67,8 @@ class Role(str, Enum):
 
 class NoticeType(str, Enum):
     N_AHEAD = "n_ahead"  # «Перед вами N человек»
-    NEXT = "next"  # «Человек перед вами зашёл — вы следующий»
-    FIRST = "first"  # «Вы первый» — управление обычной очередью
+    NEXT = "next"  # «Человек перед вами зашёл — следующий заход ваш»
+    FIRST = "first"  # «Ваша очередь» — управление обычной очередью
     CALLED = "called"  # «Вас вызывают»
     REMOVED = "removed"  # «Вас удалили из очереди»
     CLOSED = "closed"  # «Очередь завершена»

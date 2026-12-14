@@ -113,7 +113,7 @@ def test_create_join_next_leave(monkeypatch):
         await bot.button(
             SimpleNamespace(effective_user=anna, effective_chat=anna_chat, callback_query=cb3), ctx(app)
         )
-        assert cb3.answers == ["Ты вышел из очереди"]
+        assert cb3.answers == ["Ты больше не в очереди"]
         await api.close()
 
     asyncio.run(scenario())
@@ -201,7 +201,7 @@ def test_operator_adds_person_manually(monkeypatch):
                 SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=cb),
                 ctx(app, data=data),
             )
-        assert cb.answers[0] == "Вызван №2 Иван"
+        assert cb.answers[0] == "Вызвали №2 Иван"
         assert "Сейчас: <b>№2 Иван</b>" in cb.edits[-1][0]
         assert [e["status"] for e in await api.entries(q["code"], 1, "Егор")] == ["called"]
         assert "Следующий: <b>№1 Мария Петровна</b>" in chat.sent[-1][0]  # пульт показывает, кто следующий
@@ -251,7 +251,7 @@ def test_site_login_through_bot(monkeypatch):
             SimpleNamespace(effective_user=user(9, "Егор"), effective_chat=chat, callback_query=None),
             ctx(app, [f"login_{key}"]),
         )
-        assert "Ты вошёл на сайт" in chat.sent[-1][0]
+        assert "Вход на сайт" in chat.sent[-1][0]
         done = (await site.get(f"/auth/telegram/{key}")).json()
         assert done["status"] == "ok" and done["user"]["name"] == "Егор"
         await site.aclose()
