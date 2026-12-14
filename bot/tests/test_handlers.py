@@ -237,3 +237,24 @@ def test_operator_invite_link(monkeypatch):
         await api.close()
 
     asyncio.run(scenario())
+
+
+def test_site_login_through_bot(monkeypatch):
+    server, api, app = setup(monkeypatch)
+    monkeypatch.setenv("BOT_USERNAME", "sq_test_bot")
+
+    async def scenario():
+        site = httpx.AsyncClient(transport=httpx.ASGITransport(app=server), base_url="http://test/api/v1")
+        key = (await site.post("/auth/telegram")).json()["key"]
+        chat = Chat()
+        await bot.start(
+            SimpleNamespace(effective_user=user(9, "Егор"), effective_chat=chat, callback_query=None),
+            ctx(app, [f"login_{key}"]),
+        )
+        assert "Ты вошёл на сайт" in chat.sent[-1][0]
+        done = (await site.get(f"/auth/telegram/{key}")).json()
+        assert done["status"] == "ok" and done["user"]["name"] == "Егор"
+        await site.aclose()
+        await api.close()
+
+    asyncio.run(scenario())

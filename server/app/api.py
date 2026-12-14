@@ -193,6 +193,47 @@ def guest(body: GuestIn, s: MemoryStore = Depends(store)) -> dict:
         return {"token": token, "user": {"id": user.id, "name": user.name}}
 
 
+@router.post("/auth/telegram", status_code=201, tags=["вход"])
+def telegram_login_start(s: MemoryStore = Depends(store)) -> dict:
+    """Вход на сайт через Telegram: ключ и ссылка на бота. Человек жмёт «Старт» — бот подтверждает вход."""
+    bot = os.environ.get("BOT_USERNAME", "")
+    if not bot:
+        raise Conflict("Вход через Telegram не настроен: на сервере нет BOT_USERNAME")
+    with s.tx():
+        key = s.start_login()
+    return {"key": key, "link": f"https://t.me/{bot}?start=login_{key}", "expires_in": s.LOGIN_TTL}
+
+
+@router.post("/auth/telegram/{key}/confirm", tags=["вход"])
+def telegram_login_confirm(
+    key: str, user: User = Depends(current_user), s: MemoryStore = Depends(store)
+) -> dict:
+    """Бот подтверждает вход: ключ теперь принадлежит этому пользователю Telegram."""
+    if user.telegram_id is None:
+        raise Forbidden("Подтвердить вход может только бот")
+    with s.tx():
+        if not s.confirm_login(key, user):
+            raise NotFound("Ссылка для входа устарела — нажми «Войти через Telegram» на сайте ещё раз")
+    return {"ok": True, "name": user.name}
+
+
+@router.get("/auth/telegram/{key}", tags=["вход"])
+def telegram_login_status(key: str, s: MemoryStore = Depends(store)) -> dict:
+    """Сайт спрашивает раз в пару секунд: подтвердил ли человек вход в боте. Токен выдаётся один раз."""
+    with s.tx():
+        result = s.finish_login(key)
+        if result is False:
+            raise NotFound("Ссылка для входа устарела")
+        if result is None:
+            return {"status": "waiting"}
+        assert isinstance(result, User)
+        return {
+            "status": "ok",
+            "token": s.issue_token(result),
+            "user": {"id": result.id, "name": result.name},
+        }
+
+
 @router.get("/me/queues", tags=["вход"])
 def my_queues(user: User = Depends(current_user), s: MemoryStore = Depends(store)) -> list[dict]:
     """Мои очереди: где я стою, управляю или которые создал."""

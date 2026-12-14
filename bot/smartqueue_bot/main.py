@@ -17,6 +17,7 @@ import asyncio
 import logging
 import os
 import re
+from html import escape
 
 from telegram import (
     InlineKeyboardButton,
@@ -47,6 +48,7 @@ from smartqueue_bot.views import (
     FEEDBACK_THANKS,
     HELP,
     JOIN_ASK,
+    LOGIN_DONE,
     MANUAL_ASK,
     MENU,
     MENU_FEEDBACK,
@@ -155,6 +157,14 @@ async def show(
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if ctx.args and CODE.match(ctx.args[0]):
         await show(update, ctx, ctx.args[0].upper(), join=True)
+    elif ctx.args and ctx.args[0].startswith("login_"):
+        tg_id, name = ident(update)
+        try:
+            who = await api(ctx).confirm_login(ctx.args[0][6:], tg_id, name)
+        except ApiError as e:
+            await say(update, f"⚠️ {e.message}")
+            return
+        await menu(update, LOGIN_DONE.format(name=escape(who["name"])))
     elif ctx.args and ctx.args[0].startswith("op_") and ctx.args[0].count("_") == 2:
         _, code, invite = ctx.args[0].split("_")
         tg_id, name = ident(update)

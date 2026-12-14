@@ -52,6 +52,10 @@ class Api:
         body = {"title": title, "type": type, "source": "bot", "notify_before": notify_before}
         return await self._call("POST", "/queues", tg_id, name, body)
 
+    async def confirm_login(self, key: str, tg_id: int, name: str) -> dict:
+        """Подтвердить вход на сайт через Telegram."""
+        return await self._call("POST", f"/auth/telegram/{key}/confirm", tg_id, name)
+
     async def operators(self, code: str, tg_id: int, name: str) -> dict:
         return await self._call("GET", f"/queues/{code}/operators", tg_id, name)
 
