@@ -80,6 +80,12 @@ class Api:
     async def call_next(self, code: str, tg_id: int, name: str) -> dict:
         return await self._call("POST", f"/queues/{code}/calls", tg_id, name)
 
+    # --- отзывы
+    async def feedback(self, rating: int, text: str, tg_id: int, name: str) -> dict:
+        return await self._call(
+            "POST", "/feedback", tg_id, name, {"rating": rating, "text": text, "source": "bot"}
+        )
+
     # --- уведомления (служебные вызовы бота, без пользователя)
     async def pending_notifications(self) -> list[dict]:
         return await self._call("GET", "/notifications?channel=telegram", None)

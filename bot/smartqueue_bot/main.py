@@ -3,6 +3,8 @@
 Вход по ссылке из QR: t.me/<бот>?start=K7M2QX → /start K7M2QX. Код можно прислать и просто текстом.
 Карточка очереди — одно сообщение: кнопки его обновляют, а не присылают новые.
 
+Отзыв: /feedback (или ссылка t.me/<бот>?start=feedback со страницы очереди) → оценка 1–5 → текст или /skip.
+
 Уведомления: отправщик (sender.py) раз в секунду забирает с сервера неотправленные и шлёт их в чат.
 
 Переменные окружения: TELEGRAM_BOT_TOKEN, BOT_KEY (тот же, что у сервера), API_URL (по умолчанию http://api:8000).
@@ -28,7 +30,17 @@ from telegram.ext import (
 
 from smartqueue_bot import sender
 from smartqueue_bot.client import Api, ApiError
-from smartqueue_bot.views import HELP, Keyboard, card, remove_buttons, who
+from smartqueue_bot.views import (
+    FEEDBACK_ASK,
+    FEEDBACK_KB,
+    FEEDBACK_THANKS,
+    HELP,
+    Keyboard,
+    card,
+    feedback_text_ask,
+    remove_buttons,
+    who,
+)
 
 log = logging.getLogger("smartqueue.bot")
 CODE = re.compile(r"^\s*([A-HJ-NP-Za-hj-np-z2-9]{6})\s*$")
@@ -86,6 +98,8 @@ async def show(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str, join: 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if ctx.args and CODE.match(ctx.args[0]):
         await show(update, ctx, ctx.args[0].upper(), join=True)
+    elif ctx.args and ctx.args[0] == "feedback":
+        await feedback(update, ctx)
     else:
         await say(update, HELP)
 
@@ -93,6 +107,34 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def new(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     state(ctx)["await"] = "title"
     await say(update, "Как назвать очередь? Например: «Очередь к 304 ауд.»")
+
+
+async def feedback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    state(ctx)["await"] = None
+    await say(update, FEEDBACK_ASK, FEEDBACK_KB)
+
+
+async def send_feedback(update: Update, ctx: ContextTypes.DEFAULT_TYPE, comment: str) -> None:
+    st = state(ctx)
+    rating = st.pop("rating", None)
+    st["await"] = None
+    if rating is None:
+        await say(update, FEEDBACK_ASK, FEEDBACK_KB)
+        return
+    tg_id, name = ident(update)
+    try:
+        await api(ctx).feedback(rating, comment.strip()[:1000], tg_id, name)
+    except ApiError as e:
+        await say(update, f"⚠️ {e.message}")
+        return
+    await say(update, FEEDBACK_THANKS)
+
+
+async def skip(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    if state(ctx).get("await") == "feedback":
+        await send_feedback(update, ctx, "")
+    else:
+        await say(update, HELP)
 
 
 async def my(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
@@ -108,7 +150,9 @@ async def my(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def text(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     msg = update.message.text if update.message and update.message.text else ""
     st = state(ctx)
-    if st.get("await") == "title":
+    if st.get("await") == "feedback":
+        await send_feedback(update, ctx, msg)
+    elif st.get("await") == "title":
         st["await"], st["title"] = None, msg.strip()[:50]
         kb = [[("Обычная", "nt:regular"), ("Бизнес", "nt:business")]]
         await say(
@@ -138,6 +182,12 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             )
             await send_qr(update, ctx, q["code"])
             await show(update, ctx, q["code"])
+            return
+        if action == "fb":
+            st = state(ctx)
+            st["rating"], st["await"] = max(1, min(5, int(arg))), "feedback"
+            await cq.answer()
+            await cq.edit_message_text(feedback_text_ask(st["rating"]), parse_mode=ParseMode.HTML)
             return
         if action == "w":
             q = await a.queue(arg, tg_id, name)
@@ -209,6 +259,8 @@ def build(token: str, api_url: str, bot_key: str) -> Application:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("new", new))
     app.add_handler(CommandHandler("my", my))
+    app.add_handler(CommandHandler("feedback", feedback))
+    app.add_handler(CommandHandler("skip", skip))
     app.add_handler(CallbackQueryHandler(button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text))
     return app
