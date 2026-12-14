@@ -28,13 +28,18 @@ class _JoinScreenState extends State<JoinScreen> {
     _alreadyIn();
   }
 
-  /// Уже стою в этой очереди (ссылка из QR открыта повторно) — сразу на экран места.
+  /// Уже стою в этой очереди (ссылка из QR открыта повторно) или управляю ей — сразу на экран места или пульт.
   Future<void> _alreadyIn() async {
     try {
       widget.api.guestToken ??= await Session.load();
       if (widget.api.guestToken == null) return;
       final me = await widget.api.me(widget.code);
-      if (me != null && mounted) Navigator.pushReplacementNamed(context, '/position', arguments: widget.code);
+      final mine = await widget.api.myQueues();
+      // владелец и оператор по ссылке своей очереди попадают сразу на пульт
+      final staff = mine.any((q) => q['code'] == widget.code && (q['role'] == 'owner' || q['role'] == 'operator'));
+      if ((me != null || staff) && mounted) {
+        Navigator.pushReplacementNamed(context, '/position', arguments: widget.code);
+      }
     } catch (_) {
       // нет связи или токен устарел — остаёмся на экране входа
     }

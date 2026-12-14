@@ -154,4 +154,115 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+
+  group('По макету', () {
+    testWidgets('третий видит «Ты третий» и кто у двери', (tester) async {
+      SharedPreferences.setMockInitialValues({'guest_token': 'tok'});
+      await tester.binding.setSurfaceSize(const Size(1300, 1200));
+      final api = fake({
+        'GET /queues/K7M2QX': {
+          'code': 'K7M2QX',
+          'title': 'Очередь к 304 ауд.',
+          'type': 'regular',
+          'status': 'open',
+          'waiting': 3,
+          'notify_before': 1,
+          'now_serving': 'Максим',
+          'then': 'Дарья'
+        },
+        'GET /queues/K7M2QX/entries/me': {'id': 3, 'position': 3, 'ahead': 2, 'status': 'waiting', 'is_me': true},
+        'GET /me/queues': [],
+        'GET /queues/K7M2QX/entries': [
+          {
+            'id': 1,
+            'number': 1,
+            'position': 1,
+            'status': 'waiting',
+            'name': 'Максим',
+            'joined_at': '2026-12-15T10:00:00+00:00'
+          },
+          {
+            'id': 2,
+            'number': 2,
+            'position': 2,
+            'status': 'waiting',
+            'name': 'Дарья',
+            'joined_at': '2026-12-15T10:01:00+00:00'
+          },
+          {
+            'id': 3,
+            'number': 3,
+            'position': 3,
+            'status': 'waiting',
+            'name': 'Егор',
+            'is_me': true,
+            'joined_at': '2026-12-15T10:02:00+00:00'
+          },
+        ],
+        'GET /me/notifications': [],
+      }, [], token: 'tok');
+      await tester.pumpWidget(MaterialApp(home: PositionScreen(api: api, code: 'K7M2QX')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('Ты третий'), findsOneWidget);
+      expect(find.text('у двери · управляет очередью'), findsOneWidget);
+      expect(find.text('следующий'), findsOneWidget);
+      expect(find.text('Ты'), findsOneWidget);
+      expect(find.text('Напомним, когда перед тобой останется один человек.'), findsOneWidget);
+      expect(find.text('Позвать друга'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('пульт оператора: вызванный, «Пришла» и «Вызвать следующего»', (tester) async {
+      SharedPreferences.setMockInitialValues({'guest_token': 'tok'});
+      await tester.binding.setSurfaceSize(const Size(1300, 1200));
+      final log = <http.Request>[];
+      final api = fake({
+        'GET /queues/B3XR8N': {
+          'code': 'B3XR8N',
+          'title': 'Кофейня в корпусе 2',
+          'type': 'business',
+          'status': 'open',
+          'waiting': 2,
+          'notify_before': 2,
+          'served': 13
+        },
+        'GET /me/queues': [
+          {'code': 'B3XR8N', 'role': 'owner', 'status': 'open', 'title': 'Кофейня в корпусе 2', 'waiting': 2}
+        ],
+        'GET /queues/B3XR8N/entries': [
+          {'id': 14, 'number': 14, 'position': null, 'status': 'called', 'name': 'Анна', 'source': 'bot'},
+          {'id': 15, 'number': 15, 'position': 1, 'status': 'waiting', 'name': 'Максим', 'source': 'app'},
+          {'id': 16, 'number': 16, 'position': 2, 'status': 'waiting', 'name': 'Гость у стойки', 'source': 'operator'},
+        ],
+        'GET /queues/B3XR8N/operators': {
+          'operators': [
+            {'name': 'Егор', 'role': 'owner', 'is_me': true}
+          ],
+          'invite': 'k',
+          'invite_link': 'https://t.me/b?start=op'
+        },
+        'GET /me/notifications': [],
+        'PATCH /entries/14': {'id': 14, 'status': 'served', 'code': 'B3XR8N'},
+        'POST /queues/B3XR8N/calls': {'id': 15, 'number': 15, 'name': 'Максим', 'status': 'called'},
+      }, log, token: 'tok');
+      await tester.pumpWidget(MaterialApp(home: PositionScreen(api: api, code: 'B3XR8N')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('Сейчас вызван'), findsOneWidget);
+      expect(find.text('Анна видит этот номер в уведомлении — покажи его на экране у стойки'), findsOneWidget);
+      expect(find.text('записан вручную'), findsOneWidget);
+      expect(find.text('Егор · добавить'), findsOneWidget);
+      expect(find.text('13'), findsOneWidget);
+
+      await tester.tap(find.text('Пришла'));
+      await tester.pump();
+      expect(jsonDecode(log.lastWhere((r) => r.method == 'PATCH').body), {'status': 'served'});
+
+      await tester.tap(find.text('Вызвать следующего — 15'));
+      await tester.pump();
+      expect(log.any((r) => r.method == 'POST' && r.url.path.endsWith('/calls')), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
 }

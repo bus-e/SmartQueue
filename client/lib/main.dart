@@ -34,7 +34,6 @@ class SmartQueueApp extends StatelessWidget {
         '/': (_) => HomeScreen(api: api),
         '/create': (_) => CreateScreen(api: api),
         '/feedback': (_) => FeedbackScreen(api: api),
-        '/operator': (_) => const StubScreen(title: 'Пульт оператора', sprint: 'спринт 4'),
         '/account': (_) => const StubScreen(title: 'Аккаунт', sprint: 'после обязательного'),
       },
       onGenerateRoute: (settings) {

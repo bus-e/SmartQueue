@@ -14,9 +14,12 @@ class Palette {
     required this.lead,
     required this.leadBg,
     required this.off,
+    required this.panel,
+    required this.mine,
   });
 
-  final Color page, surface, ink, soft, wait, next, nextBg, lead, leadBg, off;
+  /// panel — графитовый пульт оператора, mine — блок «Мои очереди».
+  final Color page, surface, ink, soft, wait, next, nextBg, lead, leadBg, off, panel, mine;
 
   static const light = Palette(
     page: Color(0xFFEEF1F6),
@@ -29,6 +32,8 @@ class Palette {
     lead: Color(0xFF3F4CC9),
     leadBg: Color(0xFFE1E5FA),
     off: Color(0x1A1C2238),
+    panel: Color(0xFF1E2338),
+    mine: Color(0xFFDFE3F8),
   );
 
   static const dark = Palette(
@@ -42,6 +47,8 @@ class Palette {
     lead: Color(0xFF8B95FF),
     leadBg: Color(0xFF1A1F45),
     off: Color(0x17E6E9F4),
+    panel: Color(0xFF0A0D18),
+    mine: Color(0xFF1A1F3D),
   );
 
   static Palette of(BuildContext context) => Theme.of(context).brightness == Brightness.dark ? dark : light;
@@ -57,6 +64,7 @@ ThemeData buildTheme(Brightness brightness) {
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Manrope',
     colorScheme: scheme,
     scaffoldBackgroundColor: p.page,
     appBarTheme: AppBarTheme(backgroundColor: p.page, foregroundColor: p.ink, elevation: 0),
@@ -66,7 +74,7 @@ ThemeData buildTheme(Brightness brightness) {
         shape: shape,
         backgroundColor: p.ink,
         foregroundColor: p.page,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 16, fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -76,7 +84,7 @@ ThemeData buildTheme(Brightness brightness) {
         foregroundColor: p.ink,
         backgroundColor: p.surface,
         side: BorderSide(color: p.off),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 16, fontWeight: FontWeight.w700),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(

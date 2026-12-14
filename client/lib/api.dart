@@ -84,7 +84,7 @@ class ApiClient {
     }
   }
 
-  /// Кто в очереди по порядку. Имена других видят только управляющие.
+  /// Кто в очереди по порядку. Имена видят управляющие и участники очереди.
   Future<List<Map<String, dynamic>>> entries(String code) async {
     final body = _read(await _http.get(_uri('/queues/$code/entries'), headers: _headers)) as List;
     return body.map(_map).toList();
@@ -102,6 +102,21 @@ class ApiClient {
     final body = _read(await _http.get(_uri('/me/queues'), headers: _headers)) as List;
     return body.map(_map).toList();
   }
+
+  /// Вызвать следующего (бизнес-очередь, владелец или оператор).
+  Future<Map<String, dynamic>> callNext(String code) async =>
+      _map(_read(await _http.post(_uri('/queues/$code/calls'), headers: _headers)));
+
+  /// Оператор записывает человека без смартфона.
+  Future<Map<String, dynamic>> addManual(String code, String name) async {
+    final r = await _http.post(_uri('/queues/$code/entries'),
+        headers: _headers, body: jsonEncode({'source': 'site', 'name': name}));
+    return _map(_read(r));
+  }
+
+  /// Операторы бизнес-очереди и ссылка-приглашение (только владельцу).
+  Future<Map<String, dynamic>> operators(String code) async =>
+      _map(_read(await _http.get(_uri('/queues/$code/operators'), headers: _headers)));
 
   /// Завершить очередь — создатель обычной или владелец бизнес-очереди.
   Future<Map<String, dynamic>> closeQueue(String code) async {

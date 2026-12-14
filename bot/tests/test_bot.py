@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.store import MemoryStore
 from smartqueue_bot.client import Api, ApiError
-from smartqueue_bot.picture import draw
+from smartqueue_bot.picture import draw, is_dark
 from smartqueue_bot.views import card, people, who
 
 NOW = datetime(2026, 11, 26, 10, 0, tzinfo=timezone.utc)
@@ -104,8 +104,17 @@ def test_pictures_are_png():
         ("ring", "10", "Максим молчит\n10 минут"),
         ("qr", "B3XR8N"),
     ):
-        png = draw(pic, "https://t.me/sq_bot?start=K7M2QX")
+        png = draw(pic, "https://t.me/sq_bot?start=K7M2QX", NOW)
         assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000
+        assert png != draw(pic, "https://t.me/sq_bot?start=K7M2QX", NOW.replace(hour=20))  # вечером тёмная
+
+
+def test_theme_by_moscow_sun():
+    # 15 декабря в Москве восход около 08:56, закат около 16:00 (по МСК)
+    day = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)  # 12:00 МСК
+    assert not is_dark(day)
+    assert is_dark(day.replace(hour=14))  # 17:00 МСК — уже темно
+    assert is_dark(day.replace(hour=4))  # 07:00 МСК — ещё темно
 
 
 def test_who_hides_other_names():
