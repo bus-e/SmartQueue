@@ -49,7 +49,7 @@ Card = tuple[Picture, str, Keyboard]
 STAFF_CREATED = "Готово, ты оператор. Повесь QR у стойки — пульт в кнопках ниже."
 REGULAR_CREATED = (
     "Готово! Повесь QR у двери — по нему встают в очередь. "
-    "Ты первый: зайди, а когда выйдешь — нажми «Следующий»."
+    "Ты в начале очереди: зайди, а когда выйдешь — нажми «Следующий»."
 )
 
 
@@ -177,13 +177,13 @@ def card(
         first = queue.get("now_serving") or "Первый"
         pic = ("ring", str(_minutes_since(take, now)), f"{first} молчит\n{_minutes_since(take, now)} минут")
         kb = [[("Забрать управление", f"t:{me['first_id']}"), ("Подождать", f"r:{code}")]]
-        return pic, "Если он уже прошёл — забери управление.", kb
+        return pic, "Если первый уже прошёл — забери управление.", kb
 
     if pos == 2:
         if queue.get("type", "regular") == "regular":
             text = f"Подходи к двери{_room(raw)}."
             if queue.get("now_serving"):
-                text += f" Сейчас у двери — {escape(queue['now_serving'])}, ты после него."
+                text += f" Сейчас у двери — {escape(queue['now_serving'])}, потом ты."
         else:
             text = "Подходи к стойке — ты следующий."
             if queue.get("now_called"):
@@ -208,7 +208,7 @@ def who(queue: dict, entries: list[dict]) -> str:
     for e in entries:
         name = escape(e["name"]) if e.get("name") else "участник"
         mark = " ← ты" if e.get("is_me") else ""
-        state = " (вызван)" if e["status"] == "called" else ""
+        state = " (вызвали)" if e["status"] == "called" else ""
         lines.append(f"{e['position'] or '·'}. {name}{state}{mark}")
     if len(lines) == 1:
         lines.append("пока никого")
@@ -244,7 +244,7 @@ HELP = (
 JOIN_ASK = "Пришли код очереди — 6 символов, он написан на двери рядом с QR. Например: <code>K7M2QX</code>"
 TITLE_ASK = "Как назвать очередь?"
 LOGIN_DONE = (
-    "✅ Готово, {name}! Ты вошёл на сайт SmartQueue через Telegram — вернись во вкладку с сайтом.\n"
+    "✅ Готово, {name}! Вход на сайт SmartQueue через Telegram выполнен — вернись во вкладку с сайтом.\n"
     "Там те же очереди, что здесь."
 )
 TYPE_KB: Keyboard = [[("Обычная", "nt:regular"), ("Бизнес", "nt:business")]]

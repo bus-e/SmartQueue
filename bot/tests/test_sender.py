@@ -66,7 +66,7 @@ def test_sender_delivers_once(monkeypatch):
         await api.set_status(egor["id"], "served", 1, "Егор")
         fake = FakeBot()
         assert await sender.send_pending(fake, api) == 1
-        assert fake.sent[0][0] == 2 and "Вы первый" in fake.sent[0][1] and code in fake.sent[0][1]
+        assert fake.sent[0][0] == 2 and "Ваша очередь" in fake.sent[0][1] and code in fake.sent[0][1]
         assert await sender.send_pending(fake, api) == 0  # подтверждённое не уходит второй раз
 
     asyncio.run(scenario())
@@ -106,7 +106,7 @@ def test_manager_removes_no_show(monkeypatch):
         cb2 = Callback(buttons[0])
         upd2 = SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=cb2)
         await bot.button(upd2, SimpleNamespace(application=app, user_data={}))
-        assert cb2.answers == ["Убран из очереди"]
+        assert cb2.answers == ["Убрали из очереди"]
         assert (await api.me(code, 3, "Илья"))["position"] == 2
 
     asyncio.run(scenario())

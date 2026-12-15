@@ -87,7 +87,7 @@ def test_student_scenario_end_to_end(system):
         # Егор прошёл: Анна первая, Игорю (перед ним двое) — «пора подходить» на сайте
         site.patch(f"/api/v1/entries/{me(site, code, egor)['id']}", json={"status": "served"}, headers=egor)
         await sender.send_pending(tg, bot_api)
-        assert [(chat, "Вы первый" in text) for chat, text, _ in tg.sent] == [(11, True)]
+        assert [(chat, "Ваша очередь" in text) for chat, text, _ in tg.sent] == [(11, True)]
         site_notes = site.get("/api/v1/me/notifications", headers=igor).json()
         assert [n["type"] for n in site_notes] == ["n_ahead"]
 
@@ -96,7 +96,7 @@ def test_student_scenario_end_to_end(system):
         await bot_api.set_status(anna["id"], "served", 11, "Анна")
         assert me(site, code, igor)["position"] == 2
         await sender.send_pending(tg, bot_api)
-        assert tg.sent[-1][0] == 12 and "Вы первый" in tg.sent[-1][1]
+        assert tg.sent[-1][0] == 12 and "Ваша очередь" in tg.sent[-1][1]
 
     asyncio.run(scenario())
 
@@ -189,7 +189,9 @@ def test_t9_95_percent_sent_within_5_seconds(system):
             await asyncio.sleep(0.01)
         await asyncio.sleep(sender.INTERVAL * 2)
         loop.cancel()
-        delays = [t - created[chat] for chat, text, t in tg.sent if "Вы первый" in text and chat in created]
+        delays = [
+            t - created[chat] for chat, text, t in tg.sent if "Ваша очередь" in text and chat in created
+        ]
         assert len(delays) >= 95
         p95 = statistics.quantiles(delays, n=20)[18]  # 95-й процентиль
         print(f"Т9: {len(delays)} уведомлений, 95% отправлены за {p95:.2f} с, максимум {max(delays):.2f} с")

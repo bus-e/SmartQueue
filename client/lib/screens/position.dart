@@ -170,7 +170,7 @@ class _PositionScreenState extends State<PositionScreen> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Вызван №${e['number']} ${e['name'] ?? ''}'.trim())));
+            .showSnackBar(SnackBar(content: Text('Вызвали №${e['number']} ${e['name'] ?? ''}'.trim())));
       }
     } on ApiError catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -343,7 +343,8 @@ class _PositionScreenState extends State<PositionScreen> {
             child: Text.rich(
                 TextSpan(children: [
                   TextSpan(text: '$first у двери $at мин.\n', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  TextSpan(text: 'Через $left мин. ты сможешь забрать управление, если он забыл нажать «Следующий».'),
+                  TextSpan(
+                      text: 'Через $left мин. ты сможешь забрать управление, если первый забыл нажать «Следующий».'),
                 ]),
                 style: TextStyle(color: p.ink, fontSize: 13.5, fontWeight: FontWeight.w600)),
           ),
@@ -393,7 +394,7 @@ class _PositionScreenState extends State<PositionScreen> {
     final remove = onRemove == null
         ? null
         : IconButton(
-            tooltip: 'Убрать — не пришёл',
+            tooltip: 'Убрать из очереди',
             icon: Icon(Icons.person_remove_outlined, color: mine ? p.page : p.soft),
             onPressed: onRemove,
           );
@@ -407,10 +408,10 @@ class _PositionScreenState extends State<PositionScreen> {
       );
     }
     final (sub, bg, badgeBg, badgeInk, subColor) = switch ((called, pos)) {
-      (true, _) => ('вызван', p.nextBg, p.next, Colors.white, p.next),
+      (true, _) => ('вызвали', p.nextBg, p.next, Colors.white, p.next),
       (_, 1) when regular => ('у двери · управляет очередью', p.leadBg, p.lead, Colors.white, p.lead),
-      (_, 2) => ('следующий', p.page, p.surface, p.ink, p.soft),
-      _ => ('встал в ${_hhmm(e['joined_at'] as String?)}', p.page, p.surface, p.ink, p.soft),
+      (_, 2) => ('на очереди', p.page, p.surface, p.ink, p.soft),
+      _ => ('в очереди с ${_hhmm(e['joined_at'] as String?)}', p.page, p.surface, p.ink, p.soft),
     };
     return PersonRow(
       badge: '${pos ?? e['number']}',
@@ -468,13 +469,13 @@ class _PositionScreenState extends State<PositionScreen> {
               Text(e['name'] as String? ?? 'Участник',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.ink)),
-              Text(isCalled ? 'вызван · ${sources[e['source']] ?? ''}' : sources[e['source']] ?? '',
+              Text(isCalled ? 'вызвали · ${sources[e['source']] ?? ''}' : sources[e['source']] ?? '',
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.soft)),
             ]),
           ),
           if (isCalled) ...[
-            small('Пришла', () => _act(e['id'] as int, 'served'), green: true),
-            small('Не пришла', () => _act(e['id'] as int, 'removed')),
+            small('На месте', () => _act(e['id'] as int, 'served'), green: true),
+            small('Нет на месте', () => _act(e['id'] as int, 'removed')),
           ] else
             small('Убрать', () => _act(e['id'] as int, 'removed')),
         ]),

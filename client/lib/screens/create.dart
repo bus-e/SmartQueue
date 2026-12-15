@@ -238,7 +238,8 @@ class _CreateScreenState extends State<CreateScreen> {
     final link = widget.api.joinLink(code);
     final business = q['type'] == 'business';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      BlockTitle(q['title'] as String, hint: business ? 'Бизнес-очередь — ты оператор' : 'Обычная очередь — ты первый'),
+      BlockTitle(q['title'] as String,
+          hint: business ? 'Бизнес-очередь — ты оператор' : 'Обычная очередь — ты в начале'),
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(color: p.wait, borderRadius: BorderRadius.circular(22)),

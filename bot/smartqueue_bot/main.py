@@ -325,14 +325,14 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             return
         if action == "d":
             entry = await a.set_status(int(arg), "removed", tg_id, name)
-            await cq.answer("Убран из очереди")
-            await cq.edit_message_text(f"Убран: №{entry['number']}.")
+            await cq.answer("Убрали из очереди")
+            await cq.edit_message_text(f"Убрали из очереди: №{entry['number']}.")
             return
         if action in ("l", "n", "t"):
             status = {"l": "left", "n": "served", "t": "removed"}[action]
             entry = await a.set_status(int(arg), status, tg_id, name)
             await cq.answer(
-                {"l": "Ты вышел из очереди", "n": "Очередь сдвинулась", "t": "Управление у тебя"}[action]
+                {"l": "Ты больше не в очереди", "n": "Очередь сдвинулась", "t": "Управление у тебя"}[action]
             )
             code = entry["code"]
         elif action == "c":
@@ -341,7 +341,7 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 if e["status"] == "called":
                     await a.set_status(e["id"], "served", tg_id, name)
             called = await a.call_next(arg, tg_id, name)
-            await cq.answer(f"Вызван №{called['number']} {called.get('name') or ''}".strip())
+            await cq.answer(f"Вызвали №{called['number']} {called.get('name') or ''}".strip())
             code = arg
         elif action == "x":  # сначала подтверждение — чтобы не закрыть очередь случайным нажатием
             await cq.answer("Точно закрыть? Все в очереди получат уведомление.", show_alert=True)
