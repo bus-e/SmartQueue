@@ -76,13 +76,26 @@ class TopBar extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 18),
-        child: Row(children: [
-          Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo(text: title))),
-          if (trailing != null) trailing!,
+  Widget build(BuildContext context) {
+    // на телефоне длинное название очереди и плашка не помещаются в строку — плашка уходит вниз
+    if (title != 'SmartQueue' && trailing != null && MediaQuery.sizeOf(context).width < 700) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Logo(text: title),
+          const SizedBox(height: 10),
+          trailing!,
         ]),
       );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 18),
+      child: Row(children: [
+        Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo(text: title))),
+        if (trailing != null) trailing!,
+      ]),
+    );
+  }
 }
 
 /// Каркас страницы сайта: светлый фон, белая «рамка» с отступами, ширина до 1200.
@@ -214,7 +227,14 @@ class ArrowButton extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       child: Row(children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+        ),
+        const SizedBox(width: 8),
         Container(
           width: 40,
           height: 40,
@@ -243,6 +263,7 @@ class SoftButton extends StatelessWidget {
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(58),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundColor: fg,
         backgroundColor: dark ? Colors.white.withValues(alpha: .06) : p.surface,
         side: BorderSide(color: dark ? Colors.white.withValues(alpha: .18) : p.off, width: 1.5),
@@ -250,13 +271,18 @@ class SoftButton extends StatelessWidget {
       ),
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
-        Flexible(child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+        ),
       ]),
     );
   }
 }
 
-/// Поле с подписью сверху, как «Название / Очередь к 304 ауд.» в макете.
+/// Поле с подписью сверху, как в макете.
 class LabeledField extends StatelessWidget {
   const LabeledField({
     super.key,
@@ -296,6 +322,7 @@ class LabeledField extends StatelessWidget {
           border: InputBorder.none,
           floatingLabelBehavior: FloatingLabelBehavior.always,
           labelStyle: TextStyle(color: p.soft, fontWeight: FontWeight.w600),
+          hintStyle: TextStyle(color: p.soft.withValues(alpha: .6), fontWeight: FontWeight.w600),
         ),
       ),
     );
