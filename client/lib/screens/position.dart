@@ -440,8 +440,9 @@ class _PositionScreenState extends State<PositionScreen> {
 
     Widget row(Map<String, dynamic> e) {
       final isCalled = e['status'] == 'called';
+      final narrow = MediaQuery.sizeOf(context).width < 520;
       final small = (String label, VoidCallback onTap, {bool green = false}) => Padding(
-            padding: const EdgeInsets.only(left: 6),
+            padding: EdgeInsets.only(left: narrow ? 0 : 6, right: narrow ? 6 : 0),
             child: FilledButton(
               onPressed: onTap,
               style: FilledButton.styleFrom(
@@ -451,34 +452,55 @@ class _PositionScreenState extends State<PositionScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
             ),
           );
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
         decoration: BoxDecoration(color: isCalled ? p.nextBg : p.page, borderRadius: BorderRadius.circular(16)),
-        child: Row(children: [
-          SizedBox(
-            width: 52,
-            child: Text('${e['number']}',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: isCalled ? p.next : p.ink)),
-          ),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(e['name'] as String? ?? 'Участник',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.ink)),
-              Text(isCalled ? 'вызвали · ${sources[e['source']] ?? ''}' : sources[e['source']] ?? '',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.soft)),
-            ]),
-          ),
-          if (isCalled) ...[
-            small('На месте', () => _act(e['id'] as int, 'served'), green: true),
-            small('Нет на месте', () => _act(e['id'] as int, 'removed')),
-          ] else
-            small('Убрать', () => _act(e['id'] as int, 'removed')),
-        ]),
+        child: Builder(builder: (_) {
+          final buttons = [
+            if (isCalled) ...[
+              small('На месте', () => _act(e['id'] as int, 'served'), green: true),
+              small('Нет на месте', () => _act(e['id'] as int, 'removed')),
+            ] else
+              small('Убрать', () => _act(e['id'] as int, 'removed')),
+          ];
+          final who = Row(children: [
+            SizedBox(
+              width: narrow ? 40 : 52,
+              child: Text('${e['number']}',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: isCalled ? p.next : p.ink)),
+            ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e['name'] as String? ?? 'Участник',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.ink)),
+                Text(isCalled ? 'вызвали · ${sources[e['source']] ?? ''}' : sources[e['source']] ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.soft)),
+              ]),
+            ),
+            if (!narrow || !isCalled) ...buttons,
+          ]);
+          if (!narrow || !isCalled) return who;
+          // телефон: «На месте / Нет на месте» под именем вызванного
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            who,
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(left: 40),
+              child: Row(children: [for (final b in buttons) Expanded(child: b)]),
+            ),
+          ]);
+        }),
       );
     }
 

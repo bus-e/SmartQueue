@@ -76,11 +76,7 @@ class _CreateFormState extends State<CreateForm> {
     final field = p.page;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LabeledField(
-          label: 'Название',
-          hint: 'Очередь к 304 ауд.',
-          controller: _title,
-          fieldKey: const Key('title'),
-          color: field),
+          label: 'Название', hint: 'Придумай название', controller: _title, fieldKey: const Key('title'), color: field),
       if (widget.api.guestToken == null) ...[
         const SizedBox(height: 10),
         LabeledField(label: 'Твоё имя в очереди', controller: _name, fieldKey: const Key('creator'), color: field),
@@ -100,8 +96,13 @@ class _CreateFormState extends State<CreateForm> {
         decoration: BoxDecoration(color: field, borderRadius: BorderRadius.circular(16)),
         child: Row(children: [
           Expanded(
-              child:
-                  Text('Предупреждать за', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.ink))),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text('Предупреждать за',
+                  maxLines: 1, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: p.ink)),
+            ),
+          ),
           _Round(icon: Icons.remove, tooltip: 'Меньше', onTap: _before > 1 ? () => setState(() => _before--) : null),
           SizedBox(
             width: 34,

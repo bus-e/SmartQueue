@@ -186,13 +186,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ]),
     );
 
-    final nav = Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    final items = [
       _NavItem('Встать', selected: true, onTap: () => _scroll(_joinKey)),
       _NavItem('Создать', onTap: () => _scroll(_createKey)),
       _NavItem('Мои очереди', onTap: () => _scroll(_mineKey)),
-      const SizedBox(width: 6),
-      if (_tgName == null)
-        FilledButton(
+    ];
+    final account = Builder(builder: (_) {
+      if (_tgName == null) {
+        return FilledButton(
           onPressed: _login,
           style: FilledButton.styleFrom(
             backgroundColor: p.ink,
@@ -201,37 +202,52 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          child: const Text('Войти через Telegram', style: TextStyle(fontWeight: FontWeight.w800)),
-        )
-      else
-        PopupMenuButton<String>(
-          tooltip: 'Аккаунт',
-          onSelected: (_) => _logout(),
-          itemBuilder: (_) => const [PopupMenuItem(value: 'out', child: Text('Выйти из аккаунта'))],
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.fromLTRB(6, 0, 14, 0),
-            decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(14)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: p.ink,
-                child: Text(_tgName!.characters.first.toUpperCase(),
-                    style: TextStyle(color: p.page, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(width: 8),
-              Text(_tgName!, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-            ]),
-          ),
+          child: Text(isWide ? 'Войти через Telegram' : 'Войти', style: const TextStyle(fontWeight: FontWeight.w800)),
+        );
+      }
+      return PopupMenuButton<String>(
+        tooltip: 'Аккаунт',
+        onSelected: (_) => _logout(),
+        itemBuilder: (_) => const [PopupMenuItem(value: 'out', child: Text('Выйти из аккаунта'))],
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.fromLTRB(6, 0, 14, 0),
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(14)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: p.ink,
+              child: Text(_tgName!.characters.first.toUpperCase(),
+                  style: TextStyle(color: p.page, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 220 : 110),
+              child: Text(_tgName!,
+                  overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+            ),
+          ]),
         ),
-    ]);
+      );
+    });
 
     return SitePage(
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: p.page, borderRadius: BorderRadius.circular(30)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (isWide) TopBar(trailing: nav) else ...[const TopBar(), nav, const SizedBox(height: 16)],
+          if (isWide)
+            TopBar(
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [...items, const SizedBox(width: 10), account]))
+          else ...[
+            TopBar(trailing: account),
+            Row(children: [
+              Expanded(flex: 4, child: items[0]),
+              Expanded(flex: 4, child: items[1]),
+              Expanded(flex: 5, child: items[2]),
+            ]),
+            const SizedBox(height: 14),
+          ],
           if (isWide)
             IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -278,10 +294,13 @@ class _NavItem extends StatelessWidget {
         backgroundColor: selected ? p.surface : Colors.transparent,
         foregroundColor: selected ? p.ink : p.soft,
         minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: wide(context) ? 16 : 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
     );
   }
 }

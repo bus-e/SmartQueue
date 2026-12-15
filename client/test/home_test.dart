@@ -23,7 +23,7 @@ void main() {
     expect(find.text('Создать очередь'), findsOneWidget);
     expect(find.text('Мои очереди'), findsNWidgets(2)); // пункт меню и блок
     expect(find.text('Создать и получить QR'), findsOneWidget);
-    expect(find.text('Войти через Telegram'), findsOneWidget);
+    expect(find.textContaining('Войти'), findsOneWidget); // на узком экране — просто «Войти»
   });
 
   testWidgets('неверный код показывает подсказку и не открывает вход', (tester) async {
