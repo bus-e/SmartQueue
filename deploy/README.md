@@ -34,6 +34,20 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm -p 80:8
   --agree-tos --register-unsafely-without-email
 ```
 
+**Доступность из России.** Перед тем как раздавать адрес, проверьте его с российских узлов
+(check-host.net, проверка HTTP, узлы ru1–ru5): некоторые бесплатные доменные зоны у части провайдеров
+не открываются, хотя сервер доступен по IP. Запасной адрес без регистрации — `<IP через дефисы>.sslip.io`.
+Чтобы сайт работал по нескольким адресам, перечислите их в `ALT_DOMAINS` и расширьте сертификат на все имена
+(nginx при этом работает — проверка по webroot), затем перезапустите nginx:
+
+```sh
+set -a; . ./.env; set +a
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --entrypoint certbot certbot \
+  certonly --webroot -w /var/www/certbot --cert-name "$DOMAIN" --expand -d "$DOMAIN" \
+  $(for d in $ALT_DOMAINS; do printf -- '-d %s ' "$d"; done) --agree-tos --register-unsafely-without-email
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart nginx
+```
+
 4. Сайт, код и запуск — с **своего компьютера** (нужны Flutter 3.27 и rsync):
 
 ```sh
