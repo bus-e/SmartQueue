@@ -27,6 +27,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # готов, когда отвечает /health (после миграций) — бот и nginx ждут этого, а не просто запуска контейнера
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
 
   # Бот запускается, только если в .env задан TELEGRAM_BOT_TOKEN: docker compose --profile bot up
   bot:
@@ -37,7 +44,8 @@ services:
       BOT_KEY: ${BOT_KEY}
       API_URL: http://api:8000
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   nginx:
     image: nginx:1.27
@@ -46,7 +54,8 @@ services:
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   db-data:
