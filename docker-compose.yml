@@ -21,6 +21,9 @@ services:
       BOT_KEY: ${BOT_KEY:?задайте BOT_KEY в .env}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       BOT_USERNAME: ${BOT_USERNAME:-}
+      # push-уведомления сайта; ключи выпускает: docker compose run --rm api python -m app.push
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
     depends_on:
       db:
         condition: service_healthy

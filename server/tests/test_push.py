@@ -74,3 +74,17 @@ def test_push_failure_is_retried_then_dropped(client):
 def test_sender_starts_only_with_keys(monkeypatch):
     monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
     assert push.start(MemoryStore()) is None
+
+
+def test_generated_keys_work_for_webpush():
+    """Ключи из python -m app.push принимает библиотека отправки (py_vapid) — подпись проходит."""
+    from py_vapid import Vapid
+
+    from app.push import generate_keys
+
+    private, public = generate_keys()
+    assert len(public) == 87 and public.startswith("B")  # несжатая точка P-256: 65 байт
+    token = Vapid.from_string(private).sign(
+        {"aud": "https://push.example", "sub": "https://smartqueue.example"}
+    )
+    assert token["Authorization"].startswith("vapid t=")
