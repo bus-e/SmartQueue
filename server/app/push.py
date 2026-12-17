@@ -7,7 +7,7 @@
 Вместо Firebase из плана — стандартный Web Push: не нужен аккаунт Google, работает в Chrome, Edge, Firefox
 и Safari (на iPhone — если сайт добавлен на экран «Домой»).
 
-Переменные окружения: VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY (выпуск: vapid --gen --applicationServerKey).
+Переменные окружения: VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY (выпуск: python -m app.push).
 Без ключей отправщик не запускается, а сайт не предлагает включить push.
 """
 
@@ -99,3 +99,26 @@ def start(s: MemoryStore) -> threading.Thread | None:
     t = threading.Thread(target=loop, name="push-sender", daemon=True)
     t.start()
     return t
+
+
+def generate_keys() -> tuple[str, str]:
+    """Пара ключей VAPID для .env: закрытый (32 байта) и открытый (точка P-256), base64url."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    def b64(raw: bytes) -> str:
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    private = key.private_numbers().private_value.to_bytes(32, "big")
+    public = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return b64(private), b64(public)
+
+
+if __name__ == "__main__":  # python -m app.push — строки для .env
+    private, public = generate_keys()
+    print(f"VAPID_PRIVATE_KEY={private}\nVAPID_PUBLIC_KEY={public}")

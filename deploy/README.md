@@ -25,31 +25,30 @@ git clone https://github.com/bus-e/SmartQueue.git && cd SmartQueue
 cp .env.example .env
 # в .env: POSTGRES_PASSWORD, BOT_KEY — длинные случайные строки (openssl rand -hex 24);
 #         TELEGRAM_BOT_TOKEN, BOT_USERNAME — от @BotFather; DOMAIN — домен без https://
+#         push-уведомления сайта: docker compose run --rm api python -m app.push >> .env
 
 # 3. Первый сертификат (nginx ещё не запущен, порт 80 свободен)
 set -a; . ./.env; set +a
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm -p 80:80 \
-  --entrypoint certbot certbot certonly --standalone -d "$DOMAIN" --agree-tos --register-unsafely-without-email
-
-# 4. Сайт: собрать на своём компьютере (нужен Flutter 3.27) и скопировать в ./site на сервере
-#    cd client && flutter build web --release --pwa-strategy=none --dart-define=API_URL=https://ДОМЕН
-#    rsync -a --delete build/web/ root@СЕРВЕР:/opt/smartqueue/site/
-
-# 5. Запуск
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+  --entrypoint certbot certbot certonly --standalone -d "$DOMAIN" -d "www.$DOMAIN" \
+  --agree-tos --register-unsafely-without-email
 ```
+
+4. Сайт, код и запуск — с **своего компьютера** (нужны Flutter 3.27 и rsync):
+
+```sh
+deploy/update.sh root@СЕРВЕР
+```
+
+Скрипт собирает сайт (Flutter web на сервере не собирается: ему нужно 2 ГБ памяти), сжимает файлы,
+копирует их в `/opt/smartqueue/site`, делает на сервере `git pull` и `up -d --build`.
 
 Проверка: `https://ДОМЕН/api/v1/health` отвечает `{"status": "ok"}`, `https://ДОМЕН/` открывает сайт,
 бот отвечает на `/start`.
 
 ## Обновление
 
-```sh
-git pull
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-```
-
-Если менялся сайт — собрать и скопировать его заново (шаг 4), перезапускать nginx не нужно.
+Та же команда: `deploy/update.sh root@СЕРВЕР` — после слияния изменений в `main`.
 
 ## Резервная копия и восстановление
 
