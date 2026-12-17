@@ -16,10 +16,15 @@ class Palette {
     required this.off,
     required this.panel,
     required this.mine,
+    required this.field,
+    required this.edge,
   });
 
   /// panel — графитовый пульт оператора, mine — блок «Мои очереди».
   final Color page, surface, ink, soft, wait, next, nextBg, lead, leadBg, off, panel, mine;
+
+  /// field — фон полей ввода, edge — их рамка: поле должно быть видно на любом блоке, особенно в тёмной теме.
+  final Color field, edge;
 
   static const light = Palette(
     page: Color(0xFFEEF1F6),
@@ -34,6 +39,8 @@ class Palette {
     off: Color(0x1A1C2238),
     panel: Color(0xFF1E2338),
     mine: Color(0xFFDFE3F8),
+    field: Colors.white,
+    edge: Color(0x291C2238),
   );
 
   static const dark = Palette(
@@ -49,6 +56,8 @@ class Palette {
     off: Color(0x17E6E9F4),
     panel: Color(0xFF0A0D18),
     mine: Color(0xFF1A1F3D),
+    field: Color(0xFF272E4D),
+    edge: Color(0x66A3AAC8),
   );
 
   static Palette of(BuildContext context) => Theme.of(context).brightness == Brightness.dark ? dark : light;
