@@ -32,6 +32,7 @@ services:
       - certs:/etc/letsencrypt:ro
       - acme:/var/www/certbot:ro
       - ./site:/srv/site:ro
+      - ./logs:/var/log/nginx/site   # журнал запросов в файле — для подсчёта посещений
 
   # продление сертификата Let's Encrypt раз в 12 часов
   certbot:
