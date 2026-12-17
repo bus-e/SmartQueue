@@ -7,21 +7,19 @@ services:
     environment:
       PUBLIC_URL: https://${DOMAIN:?задайте DOMAIN в .env}
       BOT_USERNAME: ${BOT_USERNAME:-}
-      CORS_ORIGINS: https://${DOMAIN}
+      CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
 
   db:
     restart: unless-stopped
 
   bot:
-    profiles: []          # в рабочей версии бот запускается всегда
+    profiles: !reset []   # в рабочей версии бот запускается всегда
     restart: unless-stopped
 
+  # сайт (Flutter web) собирается заранее и лежит в ./site — см. deploy/README.md;
+  # на сервере не собираем: сборке Flutter нужно 2 ГБ памяти и образ на несколько гигабайт
   nginx:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile.nginx
-      args:
-        API_URL: https://${DOMAIN}
+    image: nginx:1.27
     restart: unless-stopped
     ports: !override
       - "80:80"
@@ -32,6 +30,7 @@ services:
       - ./deploy/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro
       - certs:/etc/letsencrypt:ro
       - acme:/var/www/certbot:ro
+      - ./site:/srv/site:ro
 
   # продление сертификата Let's Encrypt раз в 12 часов
   certbot:

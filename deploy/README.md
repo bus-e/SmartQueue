@@ -7,7 +7,7 @@
 
 | Сервис  | Что делает |
 |---------|------------|
-| nginx   | HTTPS, сайт (Flutter web), прокси к API, WebSocket и странице очереди `/q/КОД` |
+| nginx   | HTTPS, сайт (Flutter web, готовые файлы из `./site`), прокси к API, WebSocket и странице очереди `/q/КОД` |
 | api     | сервер FastAPI; при старте применяет миграции |
 | db      | PostgreSQL 16, данные в томе `db-data` |
 | bot     | Telegram-бот и отправщик уведомлений |
@@ -31,7 +31,11 @@ set -a; . ./.env; set +a
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm -p 80:80 \
   --entrypoint certbot certbot certonly --standalone -d "$DOMAIN" --agree-tos --register-unsafely-without-email
 
-# 4. Запуск
+# 4. Сайт: собрать на своём компьютере (нужен Flutter 3.27) и скопировать в ./site на сервере
+#    cd client && flutter build web --release --pwa-strategy=none --dart-define=API_URL=https://ДОМЕН
+#    rsync -a --delete build/web/ root@СЕРВЕР:/opt/smartqueue/site/
+
+# 5. Запуск
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
@@ -44,6 +48,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
+
+Если менялся сайт — собрать и скопировать его заново (шаг 4), перезапускать nginx не нужно.
 
 ## Резервная копия и восстановление
 
