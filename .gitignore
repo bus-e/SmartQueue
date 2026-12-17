@@ -12,3 +12,6 @@ client/pubspec.lock
 .mypy_cache/
 .ruff_cache/
 backups/
+
+# собранный сайт для рабочей версии (deploy/README.md)
+/site/
