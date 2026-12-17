@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../theme_choice.dart';
 
 /// Общие элементы из макета интерфейса (docs/КТ3/04 Макет интерфейса.pdf):
 /// логотип, верхняя панель, крупные блоки, тёмная кнопка со стрелкой, ввод кода клетками,
@@ -82,7 +83,7 @@ class TopBar extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Logo(text: title),
+          Row(children: [Expanded(child: Logo(text: title)), const ThemeButton()]),
           const SizedBox(height: 10),
           trailing!,
         ]),
@@ -92,6 +93,7 @@ class TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 18),
       child: Row(children: [
         Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo(text: title))),
+        const ThemeButton(),
         if (trailing != null) trailing!,
       ]),
     );
@@ -306,7 +308,11 @@ class LabeledField extends StatelessWidget {
     final p = Palette.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 4),
-      decoration: BoxDecoration(color: color ?? p.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: color ?? p.field,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.edge, width: 1.2),
+      ),
       child: TextField(
         key: fieldKey,
         controller: controller,
@@ -378,12 +384,16 @@ class _CodeBoxesState extends State<CodeBoxes> {
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: p.surface,
+                    color: p.field,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _focus.hasFocus && i == at ? p.ink : Colors.transparent, width: 2.5),
+                    border: _focus.hasFocus && i == at
+                        ? Border.all(color: p.lead, width: 2.5)
+                        : Border.all(color: p.edge, width: 1.2),
                   ),
-                  child: Text(i < text.length ? text[i] : '',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: p.ink)),
+                  // пустая клетка — бледная точка: видно, сколько символов осталось ввести
+                  child: Text(i < text.length ? text[i] : '·',
+                      style: TextStyle(
+                          fontSize: 24, fontWeight: FontWeight.w800, color: i < text.length ? p.ink : p.soft)),
                 ),
               ),
             ),

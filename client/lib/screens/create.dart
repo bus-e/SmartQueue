@@ -73,7 +73,7 @@ class _CreateFormState extends State<CreateForm> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final field = p.page;
+    final field = p.field;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LabeledField(
           label: 'Название', hint: 'Придумай название', controller: _title, fieldKey: const Key('title'), color: field),
