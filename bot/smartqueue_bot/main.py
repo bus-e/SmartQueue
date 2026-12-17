@@ -55,6 +55,7 @@ from smartqueue_bot.views import (
     MENU_JOIN,
     MENU_MY,
     MENU_NEW,
+    SHARE,
     TITLE_ASK,
     TYPE_KB,
     Keyboard,
@@ -293,6 +294,13 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             link = bot_link(ctx, f"op_{arg}_{info['invite']}") if info.get("invite") else None
             await cq.answer()
             await say(update, operators_text(q, info, link))
+            return
+        if action == "q":  # QR очереди — показать тем, кто подходит
+            await cq.answer()
+            chat = update.effective_chat
+            assert chat is not None
+            png = draw(("qr", arg), bot_link(ctx, arg))
+            await chat.send_photo(png, caption=SHARE.format(code=arg), parse_mode=ParseMode.HTML)
             return
         if action == "fb":
             st = state(ctx)

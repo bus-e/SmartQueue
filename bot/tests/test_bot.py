@@ -38,8 +38,15 @@ def test_people_forms():
 def test_card_waiting_like_mockup():
     pic, text, kb = card(Q | {"then": "Дарья", "notify_before": 1}, entry(), NOW)
     assert pic == ("num", "03", "Ты третий", "у двери Максим,\nпотом Дарья", "wait")
-    assert text == "Очередь к 304 ауд. Напишу, когда перед тобой останется один."
-    assert kb == [[("Кто в очереди", "w:K7M2QX"), ("Обновить", "r:K7M2QX")], [("Выйти", "l:7")]]
+    assert (
+        text
+        == "Очередь к 304 ауд. Напишу, когда перед тобой останется один.\nКод для новых: <code>K7M2QX</code>"
+    )
+    assert ("QR-код", "q:K7M2QX") in kb[1]
+    assert kb == [
+        [("Кто в очереди", "w:K7M2QX"), ("Обновить", "r:K7M2QX")],
+        [("QR-код", "q:K7M2QX"), ("Выйти", "l:7")],
+    ]
 
 
 def test_card_next_and_first():
@@ -48,7 +55,12 @@ def test_card_next_and_first():
     pic, text, kb = card(Q, entry(position=1, ahead=0, can_next=True), NOW)
     assert pic == ("num", "01", "Твоя очередь", "ты управляешь", "lead")
     assert text.startswith("Зайди. Когда выйдешь — нажми «Следующий».")
-    assert kb == [[("Следующий", "n:7")], [("Кто в очереди", "w:K7M2QX"), ("Выйти", "l:7")]]
+    assert kb == [
+        [("Следующий", "n:7")],
+        [("Кто в очереди", "w:K7M2QX"), ("QR-код", "q:K7M2QX")],
+        [("Выйти", "l:7")],
+    ]
+    assert "Код для новых: <code>K7M2QX</code>" in text  # стоит один — новому человеку нужен код
 
 
 def test_take_over_card_only_after_ten_minutes():
