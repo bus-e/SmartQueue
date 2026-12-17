@@ -258,3 +258,30 @@ def test_site_login_through_bot(monkeypatch):
         await api.close()
 
     asyncio.run(scenario())
+
+
+def test_alone_first_can_share_code_and_qr(monkeypatch):
+    """Обычная очередь, человек стоит один: в карточке есть код для новых и кнопка «QR-код»."""
+    server, api, app = setup(monkeypatch)
+
+    async def scenario():
+        egor, chat, data = user(1, "Егор"), Chat(), {}
+        q = await api.create("Зачёт", "regular", 1, "Егор")
+        code = q["code"]
+        refresh = Callback(f"r:{code}")
+        await bot.button(
+            SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=refresh),
+            ctx(app, data=data),
+        )
+        caption, kb = refresh.edits[-1]  # карточка обновилась в том же сообщении
+        assert f"Код для новых: <code>{code}</code>" in caption and f"q:{code}" in buttons(kb)
+
+        cb = Callback(f"q:{code}")
+        await bot.button(
+            SimpleNamespace(effective_user=egor, effective_chat=chat, callback_query=cb), ctx(app)
+        )
+        caption, _ = chat.sent[-1]  # пришла картинка с QR и кодом
+        assert f"<code>{code}</code>" in caption and "QR" in caption
+        await api.close()
+
+    asyncio.run(scenario())

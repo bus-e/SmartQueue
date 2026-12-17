@@ -47,6 +47,17 @@ Picture = tuple[str, ...]
 Card = tuple[Picture, str, Keyboard]
 
 STAFF_CREATED = "Готово, ты оператор. Повесь QR у стойки — пульт в кнопках ниже."
+SHARE = (
+    "Покажи этот QR тем, кто подходит, — или назови код <code>{code}</code>. "
+    "По нему встают в очередь в боте или на сайте."
+)
+
+
+def share(code: str) -> str:
+    """Строка с кодом под карточкой участника: подошёл новый человек — назови ему код."""
+    return f"\nКод для новых: <code>{code}</code>"
+
+
 REGULAR_CREATED = (
     "Готово! Повесь QR у двери — по нему встают в очередь. "
     "Ты в начале очереди: зайди, а когда выйдешь — нажми «Следующий»."
@@ -148,14 +159,21 @@ def card(
         return pic, f"{head} В очереди — {people(waiting)}.", [[("Встать в очередь", f"j:{code}")]]
 
     eid, pos = me["id"], me["position"] or 1
-    kb = [[("Кто в очереди", f"w:{code}"), ("Обновить", f"r:{code}")], [("Выйти", f"l:{eid}")]]
+    kb = [
+        [("Кто в очереди", f"w:{code}"), ("Обновить", f"r:{code}")],
+        [("QR-код", f"q:{code}"), ("Выйти", f"l:{eid}")],
+    ]
 
     if me["status"] == "called":
         pic = ("num", f"{me.get('number', pos) % 100:02d}", "Тебя вызывают", "подходи", "next")
-        return pic, f"{head} Тебя вызывают — подходи.", kb
+        return pic, f"{head} Тебя вызывают — подходи." + share(code), kb
 
     if pos == 1 and me.get("can_next"):
-        kb = [[("Следующий", f"n:{eid}")], [("Кто в очереди", f"w:{code}"), ("Выйти", f"l:{eid}")]]
+        kb = [
+            [("Следующий", f"n:{eid}")],
+            [("Кто в очереди", f"w:{code}"), ("QR-код", f"q:{code}")],
+            [("Выйти", f"l:{eid}")],
+        ]
         if created:
             return ("qr", code), REGULAR_CREATED, kb
         after = (
@@ -164,13 +182,13 @@ def card(
             else "\nЗа тобой пока никого."
         )
         lead: Picture = ("num", "01", "Твоя очередь", "ты управляешь", "lead")
-        return lead, "Зайди. Когда выйдешь — нажми «Следующий»." + after, kb
+        return lead, "Зайди. Когда выйдешь — нажми «Следующий»." + after + share(code), kb
 
     if pos == 1:
         text = f"{head} Тебя вызовут следующим."
         if queue.get("now_called"):
             text += f" Сейчас вызван №{queue['now_called']}."
-        return ("num", "01", "Ты первый", "скоро вызовут", "lead"), text, kb
+        return ("num", "01", "Ты первый", "скоро вызовут", "lead"), text + share(code), kb
 
     take = me.get("take_over_at")
     if take and _due(take, now):
@@ -188,7 +206,7 @@ def card(
             text = "Подходи к стойке — ты следующий."
             if queue.get("now_called"):
                 text += f" Сейчас вызван №{queue['now_called']}."
-        return ("num", "02", "Ты следующий", "", "next"), text, kb
+        return ("num", "02", "Ты следующий", "", "next"), text + share(code), kb
 
     if queue.get("now_serving") and queue.get("then"):
         sub = f"у двери {queue['now_serving']},\nпотом {queue['then']}"
@@ -199,7 +217,7 @@ def card(
     n = queue.get("notify_before") or 1
     text = f"{head} Напишу, когда перед тобой останется {FEW.get(n, people(n))}."
     pic = ("num", f"{pos % 100:02d}", f"Ты {ORDINAL.get(pos, f'{pos}-й')}", sub, "wait")
-    return pic, text, kb
+    return pic, text + share(code), kb
 
 
 def who(queue: dict, entries: list[dict]) -> str:
