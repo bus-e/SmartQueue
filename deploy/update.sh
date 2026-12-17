@@ -28,4 +28,6 @@ echo "== сайт на сервер"
 rsync -az --delete -e "$ssh" client/build/web/ "$host:$dir/site/"
 
 echo "== перезапуск"
-$ssh "$host" "cd $dir && $compose up -d --build --remove-orphans && $compose ps --format '{{.Service}}: {{.Status}}'"
+# nginx перезапускается всегда: шаблон конфигурации подставляется только при старте контейнера
+$ssh "$host" "cd $dir && $compose up -d --build --remove-orphans && $compose restart nginx \
+  && $compose ps --format '{{.Service}}: {{.Status}}'"
