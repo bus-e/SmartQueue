@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -11,10 +12,17 @@ import 'screens/stub.dart';
 import 'sun.dart';
 import 'theme.dart';
 
-/// Адрес сервера задаётся при сборке: --dart-define=API_URL=https://...
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:8080');
+/// Адрес сервера. По умолчанию сайт обращается к API на своём же адресе (рабочая версия: nginx отдаёт
+/// и сайт, и /api) — одна сборка подходит для любого домена. Для разработки, когда сайт и сервер на разных
+/// портах, адрес задаётся при сборке: --dart-define=API_URL=http://127.0.0.1:8765
+const _apiUrlDefine = String.fromEnvironment('API_URL');
 
-final api = ApiClient(baseUrl: apiUrl);
+String apiBaseUrl() {
+  if (_apiUrlDefine.isNotEmpty) return _apiUrlDefine;
+  return kIsWeb ? Uri.base.origin : 'http://localhost:8080';
+}
+
+final api = ApiClient(baseUrl: apiBaseUrl());
 
 void main() => runApp(const SmartQueueApp());
 
