@@ -42,7 +42,8 @@ def when(s: str) -> datetime:
 
 def span(a: datetime, b: datetime) -> str:
     m = int((b - a).total_seconds() // 60)
-    return f"{m // 60} ч {m % 60:02d} мин" if m >= 60 else f"{m} мин"
+    d, h = divmod(m // 60, 24)
+    return (f"{d} дн " if d else "") + (f"{h} ч " if m >= 60 else "") + f"{m % 60} мин"
 
 
 def is_deployed(sha: str, running: str) -> bool:
