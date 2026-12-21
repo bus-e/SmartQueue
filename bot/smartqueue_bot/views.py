@@ -278,6 +278,23 @@ def type_chosen(kind: str) -> Keyboard:
     ]
 
 
+NOTIFY_ASK = (
+    "За сколько человек до тебя предупреждать участников?\n"
+    "Если идти далеко — например, из столовой, — выбери побольше."
+)
+NOTIFY_CHOICES = (1, 2, 3, 5)
+
+
+def notify_kb(kind: str, chosen: int | None = None) -> Keyboard:
+    """Порог уведомления при создании очереди (замечание #15): «за N человек до тебя»."""
+    return [
+        [
+            (str(n) + (" ✓" if n == chosen else ""), f"nb:{kind}:{n}" if chosen is None else "ok:")
+            for n in NOTIFY_CHOICES
+        ]
+    ]
+
+
 def operators_text(queue: dict, info: dict, link: str | None) -> str:
     lines = [f"<b>{escape(queue['title'])}</b> · операторы:"]
     for o in info["operators"]:

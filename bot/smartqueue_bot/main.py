@@ -55,12 +55,14 @@ from smartqueue_bot.views import (
     MENU_JOIN,
     MENU_MY,
     MENU_NEW,
+    NOTIFY_ASK,
     SHARE,
     TITLE_ASK,
     TYPE_KB,
     Keyboard,
     card,
     feedback_text_ask,
+    notify_kb,
     operators_text,
     remove_buttons,
     type_chosen,
@@ -280,12 +282,18 @@ async def button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         if action == "ok":  # уже выбранный вид очереди
             await cq.answer()
             return
-        if action == "nt":
+        if action == "nt":  # вид очереди выбран — спросить порог уведомления
+            await cq.answer()
+            await cq.edit_message_reply_markup(markup(type_chosen(arg)))
+            await say(update, NOTIFY_ASK, notify_kb(arg))
+            return
+        if action == "nb":  # порог выбран — создать очередь
+            kind, _, n = arg.partition(":")
             st = state(ctx)
-            q = await a.create(st.get("title") or "Очередь", arg, tg_id, name)
+            q = await a.create(st.get("title") or "Очередь", kind, tg_id, name, notify_before=int(n))
             st["await"] = None
             await cq.answer("Очередь создана")
-            await cq.edit_message_reply_markup(markup(type_chosen(arg)))
+            await cq.edit_message_reply_markup(markup(notify_kb(kind, int(n))))
             await show(update, ctx, q["code"], created=True)
             return
         if action == "o":
