@@ -85,9 +85,23 @@ def test_create_join_next_leave(monkeypatch):
             ctx(app, data=egor_data),
         )
         assert cb.edits[0][1].inline_keyboard[0][0].text == "Обычная ✓"  # выбор отмечен, как в макете
+        ask, ask_kb = egor_chat.sent[-1]  # порог уведомления (замечание #15)
+        assert ask.startswith("За сколько человек") and buttons(ask_kb) == [
+            "nb:regular:1",
+            "nb:regular:2",
+            "nb:regular:3",
+            "nb:regular:5",
+        ]
+        cb = Callback("nb:regular:3")
+        await bot.button(
+            SimpleNamespace(effective_user=egor, effective_chat=egor_chat, callback_query=cb),
+            ctx(app, data=egor_data),
+        )
+        assert cb.edits[0][1].inline_keyboard[0][2].text == "3 ✓"
         caption, kb = egor_chat.sent[-1]  # карточка с QR и пультом первого
         assert "Повесь QR" in caption and buttons(kb)[0].startswith("n:")
         code = (await api.my_queues(1, "Егор"))[0]["code"]
+        assert (await api.queue(code, 1, "Егор"))["notify_before"] == 3
 
         # Анна переходит по ссылке из QR: /start CODE
         anna, anna_chat = user(2, "Анна"), Chat()
