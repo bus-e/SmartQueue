@@ -49,6 +49,15 @@ def test_card_waiting_like_mockup():
     ]
 
 
+def test_card_shows_wait_minutes():
+    _, text, _ = card(Q | {"notify_before": 2}, entry(eta_minutes=12), NOW)
+    assert text.startswith("Очередь к 304 ауд. Ждать примерно <b>12 мин.</b> Напишу, когда")
+    _, text, _ = card(Q, entry(position=2, ahead=1, eta_minutes=4), NOW)
+    assert "Ждать примерно <b>4 мин.</b>" in text
+    _, text, _ = card(Q, entry(eta_minutes=None), NOW)  # данных мало — не показываем
+    assert "Ждать" not in text
+
+
 def test_card_next_and_first():
     pic, text, _ = card(Q, entry(position=2, ahead=1), NOW)
     assert pic[2:4] == ("Ты следующий", "") and text.startswith("Подходи к двери 304.")

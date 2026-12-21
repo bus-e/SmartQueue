@@ -75,6 +75,12 @@ def _minutes_since(iso: str, now: datetime) -> int:
     return 10 + max(0, int((now - datetime.fromisoformat(iso)).total_seconds() // 60))
 
 
+def _eta(me: dict) -> str:
+    """Сколько примерно ждать (замечание #17); сервер считает по последним проходам."""
+    eta = me.get("eta_minutes")
+    return f" Ждать примерно <b>{eta} мин.</b>" if eta else ""
+
+
 def _who(e: dict) -> str:
     return f"№{e['number']} {escape(e.get('name') or 'участник')}"
 
@@ -206,7 +212,7 @@ def card(
             text = "Подходи к стойке — ты следующий."
             if queue.get("now_called"):
                 text += f" Сейчас вызван №{queue['now_called']}."
-        return ("num", "02", "Ты следующий", "", "next"), text + share(code), kb
+        return ("num", "02", "Ты следующий", "", "next"), text + _eta(me) + share(code), kb
 
     if queue.get("now_serving") and queue.get("then"):
         sub = f"у двери {queue['now_serving']},\nпотом {queue['then']}"
@@ -215,7 +221,7 @@ def card(
     else:
         sub = f"перед тобой {people(me['ahead'])}"
     n = queue.get("notify_before") or 1
-    text = f"{head} Напишу, когда перед тобой останется {FEW.get(n, people(n))}."
+    text = f"{head}{_eta(me)} Напишу, когда перед тобой останется {FEW.get(n, people(n))}."
     pic = ("num", f"{pos % 100:02d}", f"Ты {ORDINAL.get(pos, f'{pos}-й')}", sub, "wait")
     return pic, text + share(code), kb
 

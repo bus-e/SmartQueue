@@ -148,7 +148,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: PositionScreen(api: api, code: 'K7M2QX')));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('Примерно 8 мин.'), findsOneWidget);
+      expect(find.text('Ждать примерно\n8 мин.'), findsOneWidget);
       expect(find.byTooltip('Убрать из очереди'), findsNothing);
       expect(find.text('Завершить очередь'), findsNothing);
       await tester.pumpWidget(const SizedBox());
