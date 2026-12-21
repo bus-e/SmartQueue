@@ -64,3 +64,37 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+
+  # CD: после зелёных тестов в main — собрать сайт и обновить рабочую версию на сервере.
+  # Ключ DEPLOY_SSH_KEY на сервере может выполнить только deploy/server-update.sh (см. deploy/README.md).
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_DOMAIN != ''
+    needs: [server, bot, client]
+    runs-on: ubuntu-latest
+    concurrency: production
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.27.4
+      - name: Сборка сайта
+        working-directory: client
+        run: flutter build web --release --pwa-strategy=none --no-web-resources-cdn
+      - name: Ключ сервера
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Развёртывание
+        run: deploy/pack-site.sh "$GITHUB_SHA" | ssh -i ~/.ssh/deploy "${{ secrets.DEPLOY_HOST }}" deploy "$GITHUB_SHA"
+      - name: Проверка — на сервере работает этот коммит
+        run: |
+          sha=$(echo "$GITHUB_SHA" | cut -c1-7)
+          for i in $(seq 1 30); do
+            curl -fsS "https://${{ vars.DEPLOY_DOMAIN }}/api/v1/health" | grep -q "\"commit\":\"$sha\"" && { echo "работает $sha"; exit 0; }
+            sleep 2
+          done
+          echo "на сервере не та версия"; exit 1

@@ -10,6 +10,18 @@ def test_health():
     assert r.status_code == 200 and r.json()["status"] == "ok"
 
 
+def test_health_shows_deploy_markers(monkeypatch):
+    """Маркеры развёртывания: какой коммит работает и когда запущен сервер — по ним считается TTM."""
+    from datetime import datetime
+
+    from app.main import create_app
+
+    monkeypatch.setenv("GIT_COMMIT", "a1b2c3d")
+    body = TestClient(create_app()).get("/api/v1/health").json()
+    assert body["commit"] == "a1b2c3d"
+    assert datetime.fromisoformat(body["started_at"]).tzinfo is not None
+
+
 def test_openapi_is_published():
     assert client.get("/api/v1/openapi.json").status_code == 200
 

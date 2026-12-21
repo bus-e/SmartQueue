@@ -24,6 +24,8 @@ services:
       # push-уведомления сайта; ключи выпускает: docker compose run --rm api python -m app.push
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      # маркер развёртывания для /api/v1/health — какой коммит работает (задаёт deploy/server-update.sh)
+      GIT_COMMIT: ${GIT_COMMIT:-dev}
     depends_on:
       db:
         condition: service_healthy

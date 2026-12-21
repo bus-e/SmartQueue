@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -64,10 +65,18 @@ def create_app(store: MemoryStore | None = None) -> FastAPI:
         where = ".".join(str(x) for x in first.get("loc", [])[1:])
         return error(422, "ValidationError", f"{where}: {first.get('msg', 'неверные данные')}".strip(": "))
 
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
     @app.get("/api/v1/health", tags=["служебное"])
     def health() -> dict:
-        """Сервер запущен."""
-        return {"status": "ok", "version": app.version}
+        """Сервер запущен. commit и started_at — маркеры развёртывания: какая версия работает
+        и с какого момента (по ним считается время до работающей версии, deploy/ttm.py)."""
+        return {
+            "status": "ok",
+            "version": app.version,
+            "commit": os.environ.get("GIT_COMMIT", "dev"),
+            "started_at": started,
+        }
 
     @app.get("/api/v1/codes/{raw}/check", tags=["служебное"])
     def check_code(raw: str) -> dict:
