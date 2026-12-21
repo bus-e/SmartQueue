@@ -274,11 +274,22 @@ class _PositionScreenState extends State<PositionScreen> {
           style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: accent == p.soft ? p.ink : accent)),
       const SizedBox(height: 6),
       Text(hint, textAlign: TextAlign.center, style: TextStyle(color: p.soft, fontWeight: FontWeight.w600)),
+      // примерное время ожидания — крупно, в цвете состояния (замечание #17)
       if (eta != null && eta > 0)
-        Text('Примерно $eta мин.',
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'Ждать примерно\n', style: TextStyle(color: p.soft, fontWeight: FontWeight.w600)),
+              TextSpan(
+                  text: '$eta мин.',
+                  style:
+                      TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: accent == p.soft ? p.ink : accent)),
+            ]),
             key: const Key('eta'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: p.soft, fontWeight: FontWeight.w600)),
+          ),
+        ),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
